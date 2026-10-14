@@ -23,7 +23,15 @@ ADMIN_NAV = [
 FACULTY_NAV = [
     {"key": "dashboard", "label": "Dashboard", "icon": "\U0001F3E0", "url": "/faculty/"},
     {"key": "courses", "label": "Courses", "icon": "\U0001F4DA", "url": "/faculty/courses/"},
-    {"key": "sources", "label": "Sources: Drive Training", "icon": "\U0001F4C1", "url": "#"},
+    {
+        "key": "sources",
+        "label": "Sources: Drive Training",
+        "icon": "\U0001F4C1",
+        # Drive training is per-course (FR-006) — there's no single
+        # cross-course Sources URL, so this points at the course list,
+        # which now has a "Sources" link on every row (Week 4).
+        "url": "/faculty/courses/",
+    },
     {"key": "solution_formats", "label": "Solution-Format Upload", "icon": "\U0001F5BC️", "url": "#"},
     {"key": "evaluations", "label": "Evaluations", "icon": "\U0001F4DD", "url": "#"},
     {"key": "insights", "label": "Insights", "icon": "\U0001F4CA", "url": "#"},

@@ -171,6 +171,9 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "UTC"
+CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+# Overridden to True only in tests that need .delay() to run in-process.
+CELERY_TASK_ALWAYS_EAGER = False
 
 
 # ------------------------------------------------------------------
@@ -211,3 +214,25 @@ GOOGLE_SERVICE_ACCOUNT_JSON_PATH = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON_P
 # Google OAuth client for django-allauth (Appendix C open item #1)
 GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
 GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "")
+
+# ------------------------------------------------------------------
+# ingestion/ app — Drive sync pipeline (Week 4)
+# ------------------------------------------------------------------
+# "mock" (default) drives the whole pipeline — change detection, download,
+# extraction, chunking — against a local folder tree instead of the real
+# Drive API, so ingestion/providers.py's MockDriveProvider can be built and
+# tested today. Set DRIVE_PROVIDER=google once GOOGLE_SERVICE_ACCOUNT_JSON_PATH
+# is real; nothing above ingestion/providers.py needs to change.
+DRIVE_PROVIDER = os.environ.get("DRIVE_PROVIDER", "mock")
+MOCK_DRIVE_ROOT = os.environ.get("MOCK_DRIVE_ROOT", str(BASE_DIR / "mock_drive_data"))
+
+# Shared secret the real Drive push-notification channel would echo back
+# as the X-Goog-Channel-Token header. No default — a webhook token with a
+# hardcoded fallback is a secret checked into git, so this is "" (and the
+# endpoint refuses every request) until a real value is set in .env.
+DRIVE_WEBHOOK_TOKEN = os.environ.get("DRIVE_WEBHOOK_TOKEN", "")
+
+# pgvector column width. 1536 matches OpenAI text-embedding-3-small, the
+# default LLM_DEFAULT_PROVIDER above; update together if that changes
+# (Gemini's embedding-001 is 768-dim).
+EMBEDDING_DIMENSIONS = int(os.environ.get("EMBEDDING_DIMENSIONS", "1536"))

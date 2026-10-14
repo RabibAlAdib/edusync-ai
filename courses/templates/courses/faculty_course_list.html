@@ -31,7 +31,10 @@
             {% endif %}
           </td>
           <td>{{ course.release_date|default:"—" }}</td>
-          <td><a href="{% url 'courses:faculty_edit' course.pk %}" class="btn btn-outline">Manage</a></td>
+          <td>
+            <a href="{% url 'courses:faculty_edit' course.pk %}" class="btn btn-outline">Manage</a>
+            <a href="{% url 'ingestion:faculty_sources' course.pk %}" class="btn btn-outline">Sources</a>
+          </td>
         </tr>
         {% endfor %}
       </tbody>

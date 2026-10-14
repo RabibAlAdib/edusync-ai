@@ -1,0 +1,28 @@
+CSE327 - Data Structures & Algorithms
+Syllabus - Fall semester
+
+Week 1: Arrays and Linked Lists
+Arrays store elements in contiguous memory, giving O(1) index access but
+O(n) insertion at arbitrary positions. Linked lists trade that index
+access for O(1) insertion/removal at the head, since nodes only need to
+update a neighboring pointer rather than shift every later element.
+
+Week 2: Stacks and Queues
+A stack is Last-In-First-Out; a queue is First-In-First-Out. Both can be
+implemented on top of either an array or a linked list, and the choice of
+underlying structure changes which operations are O(1) versus O(n).
+
+Week 3: Trees and Binary Search Trees
+A binary search tree keeps every left subtree's keys smaller than the
+node's key and every right subtree's keys larger, which is what makes
+search, insert, and delete all O(log n) on a balanced tree -- and O(n) on
+a degenerate (effectively linked-list-shaped) one.
+
+Week 4: Graphs, BFS and DFS
+Breadth-first search explores level by level using a queue and finds the
+shortest path in an unweighted graph. Depth-first search goes as deep as
+possible before backtracking, using a stack (or recursion), and is the
+basis for topological sort and cycle detection.
+
+Exam dates, room numbers, and office hours are posted separately by the
+course coordinator and are not part of this document.

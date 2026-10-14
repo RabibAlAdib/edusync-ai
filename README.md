@@ -71,7 +71,12 @@ earlier ones, never the reverse.
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 # requires a local PostgreSQL (with pgvector) and Redis instance;
-# point POSTGRES_HOST / REDIS_URL in .env at them.
+# point POSTGRES_HOST / REDIS_URL in .env at them. On Debian/Ubuntu, the
+# pgvector extension itself is a separate OS package matching your
+# installed postgresql version, e.g.:
+#   sudo apt-get install postgresql-16-pgvector
+# (the docker-compose.yml path above doesn't need this — the
+# pgvector/pgvector:pg16 image already bakes the extension in.)
 python manage.py migrate
 python manage.py runserver
 ```

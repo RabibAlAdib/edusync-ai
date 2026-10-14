@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel">
+  <p><strong>Course:</strong> {{ course.code }} — {{ course.title }}</p>
+  <p><strong>Drive folder link:</strong>
+    {% if course.drive_folder_link %}
+      <a href="{{ course.drive_folder_link }}" target="_blank" rel="noopener">{{ course.drive_folder_link }}</a>
+    {% else %}
+      <span class="empty-state">Not set — <a href="{% url 'courses:faculty_edit' course.pk %}">add one</a> first.</span>
+    {% endif %}
+  </p>
+  {% if folder %}
+    <p><strong>Status:</strong> <span class="badge badge-{{ folder.sync_status }}">{{ folder.get_sync_status_display }}</span></p>
+    <p><strong>Last synced:</strong> {{ folder.last_synced_at|default:"Never" }}</p>
+    {% if folder.last_error %}<p class="empty-state">{{ folder.last_error }}</p>{% endif %}
+  {% endif %}
+  <form method="post" action="{% url 'ingestion:faculty_sync_now' course.pk %}">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-teal">Sync Now</button>
+  </form>
+</div>
+
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>File</th>
+          <th>Type</th>
+          <th>Status</th>
+          <th>Chunks</th>
+          <th>Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for file in source_files %}
+        <tr>
+          <td>{{ file.name }}</td>
+          <td>{{ file.mime_type }}</td>
+          <td><span class="badge badge-{{ file.status }}">{{ file.get_status_display }}</span></td>
+          <td>{{ file.chunks.count }}</td>
+          <td>{{ file.last_error }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5"><div class="empty-state">No files synced yet. Click "Sync Now" above.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

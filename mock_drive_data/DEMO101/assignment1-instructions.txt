@@ -1,0 +1,9 @@
+CSE327 Assignment 1 - Implement a Singly Linked List
+
+Implement a singly linked list in Python supporting: insert_at_head,
+insert_at_tail, delete_by_value, and a __str__ method that prints the
+list as "[a, b, c]". Each operation must run in the time complexity
+discussed in lecture (insert_at_head: O(1), insert_at_tail: O(1) with a
+tail pointer, delete_by_value: O(n)). Submit a single linked_list.py
+file. Late submissions lose 10% per day, up to 3 days, after which they
+are not accepted.

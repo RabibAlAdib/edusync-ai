@@ -306,6 +306,12 @@ table.data-table tr:last-child td { border-bottom: none; }
 .badge-visible { background: #dcfce7; color: #166534; }
 .badge-hidden { background: var(--zebra); color: var(--muted); }
 
+/* Drive sync / source-file status (ingestion app, Week 4) */
+.badge-indexed, .badge-embedded { background: #dcfce7; color: #166534; }
+.badge-partial, .badge-chunked, .badge-extracted, .badge-downloaded { background: #fef3c7; color: #92400e; }
+.badge-failed { background: #fee2e2; color: #991b1b; }
+.badge-pending, .badge-syncing { background: var(--zebra); color: var(--muted); }
+
 .btn {
   display: inline-block;
   padding: 8px 18px;

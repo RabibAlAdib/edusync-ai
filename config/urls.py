@@ -12,5 +12,6 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("accounts/", include("accounts.urls")),
     path("", include("courses.urls")),
+    path("", include("ingestion.urls")),
     path("", include("portal.urls")),
 ]
