@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  <a href="{% url 'courses:student_browse' %}" class="btn btn-teal">Browse Courses</a>
+</div>
+
+{% if enrollments %}
+  {% for enrollment in enrollments %}
+  <div class="course-card">
+    <div>
+      <div class="title">{{ enrollment.course.code }} — {{ enrollment.course.title }}</div>
+      <div class="meta">Enrolled {{ enrollment.enrolled_at|date:"M j, Y" }}</div>
+    </div>
+  </div>
+  {% endfor %}
+{% else %}
+<div class="panel">
+  <div class="empty-state">
+    You're not enrolled in any courses yet.
+    <a href="{% url 'courses:student_browse' %}">Browse available courses</a>.
+  </div>
+</div>
+{% endif %}
+{% endblock %}

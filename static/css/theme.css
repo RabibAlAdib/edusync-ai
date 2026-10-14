@@ -266,3 +266,97 @@ a:hover { text-decoration: underline; }
   font-size: 0.85rem;
   margin-bottom: 16px;
 }
+
+/* ---------- Shared: tables, badges, buttons, messages, empty states ---------- */
+
+.table-wrap { overflow-x: auto; }
+
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+table.data-table th {
+  text-align: left;
+  padding: 10px 14px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-bottom: 1px solid var(--line);
+}
+
+table.data-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+table.data-table tr:last-child td { border-bottom: none; }
+
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.badge-visible { background: #dcfce7; color: #166534; }
+.badge-hidden { background: var(--zebra); color: var(--muted); }
+
+.btn {
+  display: inline-block;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: none;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  text-align: center;
+}
+
+.btn-teal { background: var(--teal); color: #04312c; }
+.btn-teal:hover { background: #0ea699; text-decoration: none; }
+
+.btn-outline {
+  background: #fff;
+  color: var(--navy-dark);
+  border: 1px solid var(--line);
+}
+.btn-outline:hover { border-color: var(--navy); text-decoration: none; }
+
+.page-actions { margin-bottom: 18px; display: flex; justify-content: flex-end; }
+
+.empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.messages { list-style: none; padding: 0; margin: 0 0 18px; }
+.messages li {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  margin-bottom: 8px;
+}
+.messages li.success { background: #dcfce7; color: #166534; }
+.messages li.error { background: #fef2f2; color: #991b1b; }
+
+.course-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  padding: 18px 20px;
+  margin-bottom: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.course-card .title { font-weight: 700; color: var(--navy-dark); }
+.course-card .meta { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }

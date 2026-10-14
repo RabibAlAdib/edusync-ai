@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  <a href="{% url 'courses:faculty_add' %}" class="btn btn-teal">+ Add Course</a>
+</div>
+
+{% if courses %}
+<div class="panel" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Title</th>
+          <th>Visibility</th>
+          <th>Release Date</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for course in courses %}
+        <tr>
+          <td>{{ course.code }}</td>
+          <td>{{ course.title }}</td>
+          <td>
+            {% if course.is_student_visible %}
+              <span class="badge badge-visible">Student-Visible</span>
+            {% else %}
+              <span class="badge badge-hidden">Faculty-Only</span>
+            {% endif %}
+          </td>
+          <td>{{ course.release_date|default:"—" }}</td>
+          <td><a href="{% url 'courses:faculty_edit' course.pk %}" class="btn btn-outline">Manage</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel">
+  <div class="empty-state">No courses yet. <a href="{% url 'courses:faculty_add' %}">Add your first course</a>.</div>
+</div>
+{% endif %}
+{% endblock %}

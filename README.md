@@ -88,7 +88,7 @@ Both import shared settings from `config.settings.base`.
 
 ## Status
 
-Project scaffold only — Django project, 10 apps, settings split, Docker
-Compose for local dev, and dependency pins. No models, views, or business
-logic yet; those land app by app in the development plan's weekly tiers
-(Core / Extended / Stretch).
+See `claude/EduSync AI Development Progress Tracker.md` in the project
+workspace for week-by-week status against the Development Implementation
+Plan. Phase 1 (Weeks 1–2) is complete: custom User + roles, auth, base
+template, role dashboards, CI.

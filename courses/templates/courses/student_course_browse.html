@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  <a href="{% url 'courses:student_my_courses' %}" class="btn btn-outline">My Courses</a>
+</div>
+
+{% if courses %}
+  {% for course in courses %}
+  <div class="course-card">
+    <div>
+      <div class="title">{{ course.code }} — {{ course.title }}</div>
+      <div class="meta">{{ course.description|default:"No description yet."|truncatewords:20 }}</div>
+    </div>
+    <form method="post" action="{% url 'courses:enroll' course.pk %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-teal">Enroll</button>
+    </form>
+  </div>
+  {% endfor %}
+{% else %}
+<div class="panel">
+  <div class="empty-state">No courses are open for enrollment right now.</div>
+</div>
+{% endif %}
+{% endblock %}

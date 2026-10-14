@@ -12,7 +12,7 @@ from accounts.mixins import RoleRequiredMixin
 
 ADMIN_NAV = [
     {"key": "dashboard", "label": "Dashboard", "icon": "\U0001F3E0", "url": "/admin-portal/"},
-    {"key": "users", "label": "Users & Departments", "icon": "\U0001F465", "url": "#"},
+    {"key": "users", "label": "Users & Departments", "icon": "\U0001F465", "url": "/admin/accounts/user/"},
     {"key": "buildings", "label": "Buildings & Rooms", "icon": "\U0001F3E2", "url": "#"},
     {"key": "scheduler_setup", "label": "Scheduler Setup", "icon": "\U0001F9EE", "url": "#"},
     {"key": "conflicts", "label": "Conflict Report", "icon": "⚠️", "url": "#"},
@@ -22,7 +22,7 @@ ADMIN_NAV = [
 
 FACULTY_NAV = [
     {"key": "dashboard", "label": "Dashboard", "icon": "\U0001F3E0", "url": "/faculty/"},
-    {"key": "courses", "label": "Courses", "icon": "\U0001F4DA", "url": "#"},
+    {"key": "courses", "label": "Courses", "icon": "\U0001F4DA", "url": "/faculty/courses/"},
     {"key": "sources", "label": "Sources: Drive Training", "icon": "\U0001F4C1", "url": "#"},
     {"key": "solution_formats", "label": "Solution-Format Upload", "icon": "\U0001F5BC️", "url": "#"},
     {"key": "evaluations", "label": "Evaluations", "icon": "\U0001F4DD", "url": "#"},
@@ -33,7 +33,7 @@ FACULTY_NAV = [
 
 STUDENT_NAV = [
     {"key": "dashboard", "label": "Dashboard", "icon": "\U0001F3E0", "url": "/student/"},
-    {"key": "courses", "label": "My Courses", "icon": "\U0001F4DA", "url": "#"},
+    {"key": "courses", "label": "My Courses", "icon": "\U0001F4DA", "url": "/student/courses/"},
     {"key": "chatbot", "label": "AI Chatbot", "icon": "\U0001F4AC", "url": "#"},
     {"key": "progress", "label": "Progress", "icon": "\U0001F4C8", "url": "#"},
     {"key": "schedule", "label": "Schedule", "icon": "\U0001F4C5", "url": "#"},
