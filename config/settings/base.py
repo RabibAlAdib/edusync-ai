@@ -120,13 +120,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ------------------------------------------------------------------
 # Auth — Django session auth + CSRF, no JWT (SRS §5.4 item 7, FR-003)
 # ------------------------------------------------------------------
-# AUTH_USER_MODEL intentionally left at Django's default (auth.User) for
-# Task 1 — the scaffold has no models yet. Task 2 (accounts app: custom
-# User with a role field for Admin/Faculty/Student) must set
-# AUTH_USER_MODEL = "accounts.User" here BEFORE the first `migrate` is ever
-# run against any database — switching after real migration history exists
-# is painful in Django. No migrate has been run in this project yet, so
-# Task 2 is still a clean, safe point to make that switch.
+# Set here, before the first `migrate` is ever run against any database
+# (Dev Implementation Plan, Week 2) — switching AUTH_USER_MODEL after real
+# migration history exists is a painful Django database reset.
+AUTH_USER_MODEL = "accounts.User"
 
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",

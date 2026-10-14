@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel">
+  <h2>Account</h2>
+  <div class="form-field"><label>Username</label><input type="text" value="{{ user.get_username }}" disabled></div>
+  <div class="form-field"><label>Email</label><input type="text" value="{{ user.email }}" disabled></div>
+  <div class="form-field"><label>Role</label><input type="text" value="{{ user.get_role_display }}" disabled></div>
+</div>
+
+<div class="panel">
+  <h2>Notifications</h2>
+  <p class="placeholder-note">
+    One template, parameterized per role (Appendix screen #21). Real
+    notification preferences wire up once the notifications app has
+    models — currently Should/Could tier, first candidate to cut if the
+    schedule slips, per the Development Implementation Plan.
+  </p>
+</div>
+{% endblock %}

@@ -1,0 +1,268 @@
+/* EduSync AI — shared theme (navy/teal), matching the hi-fi mockups and
+   the project's established document house style (NAVY #1E3A8A,
+   TEAL #14B8A6). Plain CSS, no build step — matches the "Node.js not
+   required" stack decision (HTMX loads as a single script tag). */
+
+:root {
+  --navy: #1e3a8a;
+  --navy-dark: #152a63;
+  --teal: #14b8a6;
+  --ink: #1f2937;
+  --muted: #6b7280;
+  --line: #d1d5db;
+  --zebra: #f3f4f6;
+  --bg: #f8fafc;
+  --card-radius: 14px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+a { color: var(--teal); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ---------- App shell: sidebar + topbar + content ---------- */
+
+.app-shell { display: flex; min-height: 100vh; }
+
+.sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  background: var(--navy);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 0;
+}
+
+.sidebar .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px 20px;
+  font-weight: 700;
+  font-size: 1.15rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  margin-bottom: 12px;
+}
+
+.sidebar .brand .dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--teal);
+  box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.25);
+}
+
+.sidebar nav { display: flex; flex-direction: column; gap: 2px; padding: 0 10px; }
+
+.sidebar nav a {
+  color: rgba(255, 255, 255, 0.85);
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.93rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sidebar nav a:hover { background: rgba(255, 255, 255, 0.08); text-decoration: none; }
+
+.sidebar nav a.active {
+  background: var(--teal);
+  color: #04312c;
+  font-weight: 600;
+}
+
+.sidebar .role-tag {
+  margin-top: auto;
+  padding: 14px 20px;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.6);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+.topbar {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+}
+
+.topbar h1 { font-size: 1.1rem; margin: 0; color: var(--navy-dark); }
+
+.topbar .user-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.9rem;
+}
+
+.topbar .user-chip .avatar {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: var(--teal);
+  color: #04312c;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700;
+}
+
+.content { padding: 28px; flex: 1; }
+
+/* ---------- Cards / KPIs ---------- */
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 18px;
+  margin-bottom: 24px;
+}
+
+.kpi-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  padding: 18px 20px;
+}
+
+.kpi-card .label { font-size: 0.82rem; color: var(--muted); }
+.kpi-card .value { font-size: 1.8rem; font-weight: 700; color: var(--navy-dark); margin-top: 4px; }
+
+.panel {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.panel h2 { margin-top: 0; font-size: 1rem; color: var(--navy-dark); }
+
+.placeholder-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-style: italic;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+/* ---------- Login screen ---------- */
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--navy) 0%, var(--navy-dark) 100%);
+  padding: 20px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  background: #fff;
+  border-radius: 20px;
+  padding: 36px 32px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+}
+
+.auth-card .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 1.2rem;
+  color: var(--navy-dark);
+  margin-bottom: 4px;
+}
+
+.auth-card .subtitle {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-bottom: 22px;
+}
+
+/* Pill-shaped role toggle */
+.role-toggle {
+  display: flex;
+  background: var(--zebra);
+  border-radius: 999px;
+  padding: 4px;
+  margin-bottom: 20px;
+}
+
+.role-toggle label {
+  flex: 1;
+  text-align: center;
+  padding: 8px 0;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.role-toggle input { display: none; }
+
+.role-toggle input:checked + label,
+.role-toggle label.active {
+  background: var(--navy);
+  color: #fff;
+}
+
+.form-field { margin-bottom: 16px; }
+
+.form-field label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+.form-field input[type="text"],
+.form-field input[type="password"] {
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 0.95rem;
+}
+
+.form-field input:focus { outline: 2px solid var(--teal); border-color: var(--teal); }
+
+.btn-primary {
+  width: 100%;
+  padding: 12px 0;
+  border-radius: 999px;
+  border: none;
+  background: var(--teal);
+  color: #04312c;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.btn-primary:hover { background: #0ea699; }
+
+.form-errors {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.85rem;
+  margin-bottom: 16px;
+}

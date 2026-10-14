@@ -9,7 +9,8 @@ from .base import os
 
 DEBUG = True
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0"]
+# "testserver" is the hostname Django's test Client uses by default.
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0", "testserver"]
 
 # Convenience fallback so a fresh checkout runs with `manage.py runserver`
 # even before .env is filled in. Never used when DEBUG=False (prod.py).
