@@ -1,0 +1,13 @@
+[tool.ruff]
+exclude = ["migrations"]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+# dev.py / prod.py deliberately `from .base import *` (the standard Django
+# settings-split pattern) — star-import "maybe undefined" warnings here are
+# false positives, not real bugs.
+"config/settings/dev.py" = ["F403", "F405"]
+"config/settings/prod.py" = ["F403", "F405"]

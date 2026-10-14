@@ -47,7 +47,9 @@ class VisionAnalysisResult:
     confidence: float = 0.0
 
 
-def generate_text(prompt: str, *, context: str | None = None, course_id: int | None = None) -> GenerationResult:
+def generate_text(
+    prompt: str, *, context: str | None = None, course_id: int | None = None
+) -> GenerationResult:
     """
     Generate a grounded text answer.
 

@@ -17,9 +17,10 @@ class RoleDashboardAccessTests(TestCase):
     def setUpTestData(cls):
         dept = Department.objects.create(code="CSE", name="Computer Science & Engineering")
         cls.users = {
-            "admin": User.objects.create_user(username="admin1", password="pw", role="admin", department=dept),
-            "faculty": User.objects.create_user(username="faculty1", password="pw", role="faculty", department=dept),
-            "student": User.objects.create_user(username="student1", password="pw", role="student", department=dept),
+            role: User.objects.create_user(
+                username=f"{role}1", password="pw", role=role, department=dept
+            )
+            for role in ("admin", "faculty", "student")
         }
 
     DASHBOARD_URL = {"admin": "/admin-portal/", "faculty": "/faculty/", "student": "/student/"}
