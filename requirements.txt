@@ -1,0 +1,36 @@
+# EduSync AI — pinned dependencies (Django-only stack; see Custom Instruction.md)
+#
+# Install: pip install -r requirements.txt
+
+# --- Core framework ---
+Django==5.2.8
+djangorestframework==3.15.2
+
+# --- Database ---
+psycopg2-binary==2.9.10
+pgvector==0.3.6
+
+# --- Background jobs ---
+celery==5.4.0
+redis==5.2.1
+django-celery-beat==2.9.0
+django-celery-results==2.5.1
+
+# --- Auth ---
+django-allauth==65.3.1
+
+# --- Scheduling solver (Module 2) ---
+ortools==9.11.4210
+
+# --- LLM providers (llm/ app wraps provider swap — see Chatbot Spec §7) ---
+openai==1.58.1
+google-generativeai==0.8.3
+
+# --- Env / config ---
+python-dotenv==1.0.1
+
+# --- Images (homework/solution-format image uploads) ---
+Pillow==11.0.0
+
+# --- Production server ---
+gunicorn==23.0.0

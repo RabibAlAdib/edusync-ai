@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.Python
+*.egg-info/
+
+# Django
+*.sqlite3
+/staticfiles/
+/media/*
+!/media/.gitkeep
+
+# Env / secrets
+.env
+*.env.local
+google-service-account.json
+
+# Virtual env
+.venv/
+venv/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Docker
+*.log
