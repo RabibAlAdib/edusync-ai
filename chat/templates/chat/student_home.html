@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="chat-layout">
+  <aside class="chat-sidebar panel">
+    <h2>Your conversations</h2>
+    {% for conv in conversations %}
+      <a class="conversation-link" href="{% url 'chat:conversation' conv.pk %}">
+        {{ conv.course.code }} — {{ conv.updated_at|date:"M j, H:i" }}
+      </a>
+    {% empty %}
+      <p class="empty-state">No conversations yet — start one below.</p>
+    {% endfor %}
+  </aside>
+
+  <div class="chat-thread panel">
+    <h2>Start a new conversation</h2>
+    {% if enrolled_courses %}
+      <form method="post" action="{% url 'chat:start' %}">
+        {% csrf_token %}
+        <div class="form-field">
+          <label for="course_id">Course</label>
+          <select name="course_id" id="course_id" required>
+            {% for course in enrolled_courses %}
+              <option value="{{ course.pk }}">{{ course.code }} — {{ course.title }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-teal">Start chatting</button>
+      </form>
+    {% else %}
+      <p class="empty-state">
+        You're not enrolled in any course yet —
+        <a href="{% url 'courses:student_browse' %}">browse courses</a> first.
+      </p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,2 +1,205 @@
+"""
+chat/views.py — Student Chatbot UI + the SSE streaming endpoint.
 
-# Create your views here.
+Sequence (Chatbot Spec §7's "SSE streamed answers" walkthrough):
+1. SendMessageView (POST, CSRF-protected, ordinary form submit) saves the
+   student's Message — classified into one of the 4 intents at send time —
+   and immediately creates the paired assistant Message row empty
+   (is_complete=False). Redirects back to the conversation page.
+2. The conversation page detects that pending row and opens a GET
+   EventSource to StreamReplyView for it. GET, not POST, because the
+   browser's native EventSource API only supports GET — the session cookie
+   still authenticates it, and GET needs no CSRF token, so this needed no
+   extra JS framework or htmx-sse extension, just plain EventSource.
+3. StreamReplyView computes the reply (chat.services.generate_reply,
+   dispatched by the student row's intent) and yields it as "chunk" SSE
+   events, word by word, then a final "done" event with citations/
+   escalation metadata, and persists the completed assistant row.
+
+The word-by-word split is a real demonstration of the same
+StreamingHttpResponse/SSE mechanism a real token-by-token LLM stream will
+use in Week 6 — only the source of the chunks changes, not the wiring.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Iterator
+
+from django.contrib import messages
+from django.http import StreamingHttpResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.views import View
+from django.views.generic import DetailView, TemplateView
+
+from accounts.mixins import RoleRequiredMixin
+from courses.models import Course
+from portal.views import STUDENT_NAV
+
+from .intents import classify_intent
+from .models import Conversation, Message
+from .services import generate_reply
+
+# Seconds between word-chunks — purely a demo pacing so the stream is
+# visibly incremental rather than instant; has no bearing on a real
+# provider's own token timing once Week 6 wires one in.
+STREAM_WORD_DELAY = 0.04
+
+
+def _sse_event(data: str, *, event: str | None = None) -> str:
+    lines = [f"event: {event}"] if event else []
+    lines += [f"data: {line}" for line in data.split("\n")]
+    return "\n".join(lines) + "\n\n"
+
+
+class StudentChatHomeView(RoleRequiredMixin, TemplateView):
+    """Screen #17 AI Chatbot (landing) — past conversations + start a new one."""
+
+    allowed_role = "student"
+    template_name = "chat/student_home.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(
+            page_title="AI Chatbot",
+            active_nav="chatbot",
+            nav_items=STUDENT_NAV,
+            conversations=Conversation.objects.filter(student=self.request.user).select_related("course"),
+            enrolled_courses=Course.objects.filter(enrollments__student=self.request.user),
+        )
+        return ctx
+
+
+class StartConversationView(RoleRequiredMixin, View):
+    allowed_role = "student"
+
+    def post(self, request):
+        course = get_object_or_404(
+            Course, pk=request.POST.get("course_id"), enrollments__student=request.user
+        )
+        conversation = Conversation.objects.create(student=request.user, course=course)
+        return redirect("chat:conversation", pk=conversation.pk)
+
+
+class ConversationDetailView(RoleRequiredMixin, DetailView):
+    allowed_role = "student"
+    template_name = "chat/conversation.html"
+    context_object_name = "conversation"
+
+    def get_queryset(self):
+        # Scoped to request.user, same FR-005-style pattern as every other
+        # app — another student's conversation 404s rather than leaking it.
+        return Conversation.objects.filter(student=self.request.user).select_related("course")
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        # Normally at most one row, but a student can send a second message
+        # before the first finishes streaming (e.g. a quick resend) — every
+        # still-pending row needs its own SSE connection opened on load, or
+        # whichever one isn't first in there never gets a reply at all.
+        pending = self.object.messages.filter(sender=Message.Sender.ASSISTANT, is_complete=False)
+        ctx.update(
+            page_title=f"Chat — {self.object.course.code}",
+            active_nav="chatbot",
+            nav_items=STUDENT_NAV,
+            conversations=Conversation.objects.filter(student=self.request.user).select_related("course"),
+            chat_messages=self.object.messages.select_related("replies_to"),
+            pending_messages=pending,
+        )
+        return ctx
+
+
+class SendMessageView(RoleRequiredMixin, View):
+    allowed_role = "student"
+
+    def post(self, request, pk):
+        conversation = get_object_or_404(Conversation, pk=pk, student=request.user)
+        text = request.POST.get("content", "").strip()
+        attachment = request.FILES.get("attachment")
+
+        if not text and not attachment:
+            messages.error(request, "Type a message or attach a file first.")
+            return redirect("chat:conversation", pk=conversation.pk)
+
+        intent = classify_intent(text, has_attachment=bool(attachment))
+        student_message = Message.objects.create(
+            conversation=conversation,
+            sender=Message.Sender.STUDENT,
+            content=text,
+            intent=intent,
+            attachment=attachment,
+        )
+        Message.objects.create(
+            conversation=conversation,
+            sender=Message.Sender.ASSISTANT,
+            content="",
+            is_complete=False,
+            replies_to=student_message,
+        )
+        conversation.save()  # bump updated_at for the "recent conversations" ordering
+        return redirect("chat:conversation", pk=conversation.pk)
+
+
+class StreamReplyView(RoleRequiredMixin, View):
+    """
+    GET-only SSE endpoint — see module docstring for the full sequence.
+
+    The reply is computed and saved up front, in the request itself,
+    *before* any streaming starts — not inside the generator. Word-by-word
+    SSE emission below is then a pure presentational replay of an already-
+    persisted string, so a dropped connection (the student sends another
+    message, closes the tab, or just has a slow network) mid-"typing" can
+    never leave a Message row stuck empty: the database write already
+    happened regardless of how much of the replay the browser saw. An
+    earlier version computed-and-saved *inside* the generator, after the
+    word loop — a real browser navigation away mid-stream aborted that
+    generator before it reached the save, permanently losing the reply.
+    Caught by this week's own browser verification, not left in.
+    """
+
+    allowed_role = "student"
+
+    def get(self, request, pk):
+        assistant_message = get_object_or_404(
+            Message.objects.select_related("conversation", "conversation__course", "replies_to"),
+            pk=pk,
+            sender=Message.Sender.ASSISTANT,
+            conversation__student=request.user,
+        )
+
+        if not assistant_message.is_complete:
+            student_message = assistant_message.replies_to
+            reply = generate_reply(student_message=student_message)
+            assistant_message.content = reply["content"]
+            assistant_message.citations = reply["citations"]
+            assistant_message.needs_faculty_attention = reply["needs_faculty_attention"]
+            assistant_message.is_complete = True
+            assistant_message.save()
+
+            if reply["needs_faculty_attention"] and not student_message.needs_faculty_attention:
+                student_message.needs_faculty_attention = True
+                student_message.save(update_fields=["needs_faculty_attention"])
+
+        # From here on `assistant_message` holds the final, saved content —
+        # whether just computed above or already complete from an earlier
+        # request (a reconnect/page-refresh replays the same saved string).
+        content = assistant_message.content
+        citations = assistant_message.citations
+        needs_faculty_attention = assistant_message.needs_faculty_attention
+
+        def stream() -> Iterator[str]:
+            words = content.split(" ")
+            for i, word in enumerate(words):
+                chunk = word + (" " if i < len(words) - 1 else "")
+                yield _sse_event(chunk, event="chunk")
+                time.sleep(STREAM_WORD_DELAY)
+            yield _sse_event(
+                json.dumps({"citations": citations, "needs_faculty_attention": needs_faculty_attention}),
+                event="done",
+            )
+
+        response = StreamingHttpResponse(stream(), content_type="text/event-stream")
+        response["Cache-Control"] = "no-cache"
+        response["X-Accel-Buffering"] = "no"  # disable reverse-proxy buffering in prod (NFR: real streaming)
+        return response

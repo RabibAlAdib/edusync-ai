@@ -49,7 +49,7 @@ FACULTY_NAV = [
 STUDENT_NAV = [
     {"key": "dashboard", "label": "Dashboard", "icon": "\U0001F3E0", "url": "/student/"},
     {"key": "courses", "label": "My Courses", "icon": "\U0001F4DA", "url": "/student/courses/"},
-    {"key": "chatbot", "label": "AI Chatbot", "icon": "\U0001F4AC", "url": "#"},
+    {"key": "chatbot", "label": "AI Chatbot", "icon": "\U0001F4AC", "url": "/student/chat/"},
     {"key": "progress", "label": "Progress", "icon": "\U0001F4C8", "url": "#"},
     {"key": "schedule", "label": "Schedule", "icon": "\U0001F4C5", "url": "#"},
     {"key": "assignments", "label": "Assignments", "icon": "\U0001F4E4", "url": "#"},

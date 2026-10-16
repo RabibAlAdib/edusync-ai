@@ -1,2 +1,96 @@
+"""
+chat — Conversation + Message (Week 5: skeleton).
 
-# Create your models here.
+One Conversation per student per course (course-scoped, since RAG answers
+are only ever drawn from that course's faculty-approved material — FR-006).
+Each exchange is two Message rows: a "student" row (classified into one of
+the 4 intents by chat.intents.classify_intent at send time) and a paired
+"assistant" row created empty (`is_complete=False`) the moment the student
+message is saved, then filled in by the SSE stream view as the reply is
+produced. A page reload mid-stream therefore shows a real "thinking…" row
+instead of nothing, and `is_complete` is what the stream view uses to tell
+a fresh request from a reconnect.
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import models
+
+from courses.models import Course
+
+from .intents import Intent
+
+
+class Conversation(models.Model):
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="conversations",
+        limit_choices_to={"role": "student"},
+    )
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="conversations")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"{self.student} / {self.course.code} (#{self.pk})"
+
+
+class Message(models.Model):
+    class Sender(models.TextChoices):
+        STUDENT = "student", "Student"
+        ASSISTANT = "assistant", "Assistant"
+
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
+    sender = models.CharField(max_length=10, choices=Sender.choices)
+    content = models.TextField(blank=True)
+
+    # Set on "student" rows by chat.intents.classify_intent; blank on
+    # "assistant" rows (an assistant reply doesn't have its own intent, it
+    # answers the student row's intent — see `replies_to`).
+    intent = models.CharField(max_length=20, choices=Intent.CHOICES, blank=True)
+
+    # Populated once real RAG retrieval exists (Week 6): a list of
+    # {"source_file": "...", "chunk_id": N} dicts the answer cites.
+    citations = models.JSONField(default=list, blank=True)
+
+    needs_faculty_attention = models.BooleanField(
+        default=False,
+        help_text="True on an escalation, or when a path's real backend isn't configured yet.",
+    )
+
+    # Homework/exam-paper image or PDF for the vision-evaluation path
+    # (Chatbot Spec §5). Attached to the *student* row; the assistant's
+    # reply explains what happened with it.
+    attachment = models.FileField(upload_to="chat_attachments/%Y/%m/", null=True, blank=True)
+
+    # Only meaningful on "assistant" rows — see the class docstring.
+    is_complete = models.BooleanField(default=True)
+
+    # Only set on "assistant" rows: the student row this one answers.
+    replies_to = models.OneToOneField(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="assistant_reply",
+        limit_choices_to={"sender": Sender.STUDENT},
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.sender}: {self.content[:40]!r}"
+
+    @property
+    def attachment_filename(self) -> str:
+        if not self.attachment:
+            return ""
+        return self.attachment.name.rsplit("/", 1)[-1]

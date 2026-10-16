@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="chat-layout">
+  <aside class="chat-sidebar panel">
+    <h2>Your conversations</h2>
+    {% for conv in conversations %}
+      <a class="conversation-link {% if conv.pk == conversation.pk %}active{% endif %}"
+         href="{% url 'chat:conversation' conv.pk %}">
+        {{ conv.course.code }} — {{ conv.updated_at|date:"M j, H:i" }}
+      </a>
+    {% endfor %}
+    <a class="conversation-link" href="{% url 'chat:home' %}">+ New conversation</a>
+  </aside>
+
+  <div class="chat-thread panel">
+    <h2>{{ conversation.course.code }} — {{ conversation.course.title }}</h2>
+
+    <div id="thread">
+      {% for message in chat_messages %}
+        {% if message.sender == "student" %}
+          <div class="chat-bubble student">
+            {% if message.intent %}<span class="intent-tag">{{ message.get_intent_display }}</span>{% endif %}
+            {{ message.content }}
+            {% if message.attachment %}
+              <div><a href="{{ message.attachment.url }}" style="color:#bfe3ff;" target="_blank" rel="noopener">📎 {{ message.attachment_filename }}</a></div>
+            {% endif %}
+          </div>
+        {% else %}
+          <div class="chat-bubble assistant" id="assistant-{{ message.pk }}" data-complete="{{ message.is_complete|yesno:'1,0' }}">
+            <span class="content">{{ message.content }}</span>
+            {% if message.needs_faculty_attention %}
+              <span class="escalation-tag">Flagged for faculty</span>
+            {% endif %}
+          </div>
+        {% endif %}
+      {% empty %}
+        <p class="empty-state">Ask a course question, request a solution format, ask about exam/schedule info, or attach homework for feedback.</p>
+      {% endfor %}
+    </div>
+
+    <form class="chat-input-form" method="post" action="{% url 'chat:send' conversation.pk %}" enctype="multipart/form-data">
+      {% csrf_token %}
+      <input type="text" name="content" placeholder="Ask a question about this course…" autocomplete="off">
+      <input type="file" name="attachment" accept="image/*,.pdf">
+      <button type="submit" class="btn btn-teal">Send</button>
+    </form>
+  </div>
+</div>
+
+{% for pending_message in pending_messages %}
+<script>
+(function () {
+  var bubble = document.getElementById("assistant-{{ pending_message.pk }}");
+  var contentEl = bubble.querySelector(".content");
+  bubble.classList.add("typing-cursor");
+  var source = new EventSource("{% url 'chat:stream' pending_message.pk %}");
+
+  source.addEventListener("chunk", function (e) {
+    contentEl.textContent += e.data;
+  });
+
+  source.addEventListener("done", function (e) {
+    bubble.classList.remove("typing-cursor");
+    source.close();
+    try {
+      var payload = JSON.parse(e.data);
+      if (payload.needs_faculty_attention && !bubble.querySelector(".escalation-tag")) {
+        var tag = document.createElement("span");
+        tag.className = "escalation-tag";
+        tag.textContent = "Flagged for faculty";
+        bubble.appendChild(tag);
+      }
+    } catch (err) { /* non-fatal — the saved Message row is already correct either way */ }
+  });
+
+  source.onerror = function () {
+    bubble.classList.remove("typing-cursor");
+    source.close();
+  };
+})();
+</script>
+{% endfor %}
+{% endblock %}

@@ -366,3 +366,35 @@ table.data-table tr:last-child td { border-bottom: none; }
 
 .course-card .title { font-weight: 700; color: var(--navy-dark); }
 .course-card .meta { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+
+/* ---------- Chat (Week 5) ---------- */
+.chat-layout { display: flex; gap: 20px; align-items: flex-start; }
+.chat-sidebar { width: 260px; flex-shrink: 0; }
+.chat-sidebar .conversation-link {
+  display: block; padding: 10px 12px; border-radius: 10px; margin-bottom: 6px;
+  color: var(--ink); font-size: 0.85rem;
+}
+.chat-sidebar .conversation-link:hover { background: var(--zebra); text-decoration: none; }
+.chat-sidebar .conversation-link.active { background: var(--navy); color: #fff; }
+.chat-thread { flex: 1; min-width: 0; }
+.chat-bubble {
+  max-width: 75%; padding: 12px 16px; border-radius: 14px; margin-bottom: 12px;
+  line-height: 1.45; white-space: pre-wrap; word-wrap: break-word;
+}
+.chat-bubble.student { background: var(--navy); color: #fff; margin-left: auto; border-bottom-right-radius: 4px; }
+.chat-bubble.assistant { background: #fff; border: 1px solid var(--line); margin-right: auto; border-bottom-left-radius: 4px; }
+.chat-bubble .intent-tag {
+  display: block; font-size: 0.68rem; opacity: 0.75; margin-bottom: 4px;
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.chat-bubble .escalation-tag {
+  display: inline-block; margin-top: 8px; font-size: 0.75rem;
+  background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 999px;
+}
+.chat-input-form { display: flex; gap: 8px; margin-top: 16px; align-items: center; }
+.chat-input-form input[type="text"] {
+  flex: 1; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line);
+}
+.chat-input-form input[type="file"] { max-width: 180px; font-size: 0.8rem; }
+.typing-cursor::after { content: "\25AE"; animation: blink 1s step-start infinite; margin-left: 2px; }
+@keyframes blink { 50% { opacity: 0; } }
