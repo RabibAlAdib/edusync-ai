@@ -18,15 +18,17 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+from cryptography.fernet import Fernet
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
 from accounts.models import Department
 from courses.models import Course
+from portal.secrets import set_secret
 
 from .chunking import chunk_text
 from .models import Chunk, DriveFolder, SourceFile
-from .providers import MockDriveProvider
+from .providers import DriveNotConfiguredError, GoogleDriveProvider, MockDriveProvider
 from .services import sync_course_folder
 
 User = get_user_model()
@@ -310,3 +312,30 @@ class DriveWebhookViewTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(resp.status_code, 404)
+
+
+class GoogleDriveProviderSecretsWiringTests(TestCase):
+    """
+    GoogleDriveProvider.__init__ reads GOOGLE_SERVICE_ACCOUNT_JSON_PATH via
+    portal.secrets.get_secret (Admin Secrets screen, DB-first-then-env),
+    not settings directly — the one real consumer of that lookup.
+    """
+
+    @override_settings(GOOGLE_SERVICE_ACCOUNT_JSON_PATH="")
+    def test_raises_when_neither_env_nor_db_has_a_value(self):
+        with self.assertRaises(DriveNotConfiguredError):
+            GoogleDriveProvider()
+
+    @override_settings(GOOGLE_SERVICE_ACCOUNT_JSON_PATH="/env/service-account.json")
+    def test_falls_back_to_the_env_setting_when_nothing_is_in_the_db(self):
+        provider = GoogleDriveProvider()
+        self.assertEqual(provider.service_account_path, "/env/service-account.json")
+
+    @override_settings(
+        GOOGLE_SERVICE_ACCOUNT_JSON_PATH="/env/service-account.json",
+        SECRETS_ENCRYPTION_KEY=Fernet.generate_key().decode(),
+    )
+    def test_admin_uploaded_value_wins_over_the_env_setting(self):
+        set_secret("GOOGLE_SERVICE_ACCOUNT_JSON_PATH", "/db/service-account.json")
+        provider = GoogleDriveProvider()
+        self.assertEqual(provider.service_account_path, "/db/service-account.json")

@@ -1,9 +1,15 @@
+from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import redirect
 from django.views import View
 from django.views.generic import TemplateView
 
 from accounts.mixins import RoleRequiredMixin
+from accounts.models import AuditLog
+
+from .models import AppSecret
+from .secrets import SECRETS_ALLOWLIST, SecretsEncryptionNotConfiguredError, set_secret
 
 # Sidebar nav per role, keyed off the Appendix "UI Screen -> Django Route"
 # table in the Development Implementation Plan. Screens not yet built
@@ -17,6 +23,7 @@ ADMIN_NAV = [
     {"key": "scheduler_setup", "label": "Scheduler Setup", "icon": "\U0001F9EE", "url": "#"},
     {"key": "conflicts", "label": "Conflict Report", "icon": "⚠️", "url": "#"},
     {"key": "published", "label": "Published Schedule", "icon": "\U0001F4C5", "url": "#"},
+    {"key": "secrets", "label": "Secrets", "icon": "\U0001F510", "url": "/admin-portal/secrets/"},
     {"key": "settings", "label": "Settings", "icon": "⚙️", "url": "/settings/"},
 ]
 
@@ -111,3 +118,113 @@ class SettingsView(LoginRequiredMixin, TemplateView):
         nav_items = NAV_BY_ROLE.get(self.request.user.role, [])
         ctx.update(page_title="Settings", active_nav="settings", nav_items=nav_items)
         return ctx
+
+
+class AdminSecretsView(RoleRequiredMixin, TemplateView):
+    """
+    Admin "Secrets" screen — upload a .env-style file to set/update the
+    app's upgradeable secrets (portal.secrets.SECRETS_ALLOWLIST), encrypted
+    at rest. Lists each allowlisted name's configured/not-configured status
+    and who/when it was last set — never the decrypted value itself.
+    """
+
+    allowed_role = "admin"
+    template_name = "portal/admin_secrets.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        records = {rec.name: rec for rec in AppSecret.objects.all()}
+        rows = [
+            {
+                "name": name,
+                "configured": name in records,
+                "updated_at": records[name].updated_at if name in records else None,
+                "updated_by": records[name].updated_by if name in records else None,
+            }
+            for name in sorted(SECRETS_ALLOWLIST)
+        ]
+        encryption_ready = bool(getattr(settings, "SECRETS_ENCRYPTION_KEY", ""))
+        ctx.update(
+            page_title="Secrets",
+            active_nav="secrets",
+            nav_items=ADMIN_NAV,
+            rows=rows,
+            encryption_ready=encryption_ready,
+        )
+        return ctx
+
+
+class AdminSecretsUploadView(RoleRequiredMixin, View):
+    """
+    POST-only: accepts an uploaded .env-style file, parses KEY=VALUE lines,
+    and stores each allowlisted, non-empty value via portal.secrets.set_secret
+    (encrypted). Values that aren't on the allowlist are skipped — never
+    written anywhere, never echoed back. Logs an AuditLog entry naming which
+    keys changed, never their values.
+    """
+
+    allowed_role = "admin"
+
+    def post(self, request):
+        upload = request.FILES.get("env_file")
+        if not upload:
+            messages.error(request, "Choose a .env file to upload first.")
+            return redirect("portal:admin_secrets")
+
+        try:
+            raw = upload.read().decode("utf-8")
+        except UnicodeDecodeError:
+            messages.error(request, "That file isn't valid UTF-8 text — is it really a .env file?")
+            return redirect("portal:admin_secrets")
+
+        parsed: dict[str, str] = {}
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            parsed[key] = value  # last occurrence of a repeated key wins
+
+        updated: list[str] = []
+        skipped: list[str] = []
+        unrecognized: list[str] = []
+
+        for key, value in parsed.items():
+            if key not in SECRETS_ALLOWLIST:
+                unrecognized.append(key)
+            elif not value:
+                skipped.append(key)
+            else:
+                updated.append(key)
+
+        if not updated:
+            messages.warning(request, "No recognized, non-empty secret values found in that file.")
+        else:
+            try:
+                for key in updated:
+                    set_secret(key, parsed[key], updated_by=request.user)
+            except SecretsEncryptionNotConfiguredError:
+                messages.error(
+                    request,
+                    "SECRETS_ENCRYPTION_KEY isn't set on this server yet — nothing was saved. "
+                    "See the API Keys Guide, section 8, then try again.",
+                )
+                return redirect("portal:admin_secrets")
+
+            AuditLog.objects.create(
+                actor=request.user,
+                action="secrets_updated",
+                target_type="AppSecret",
+                target_id="",
+                detail={"updated": updated, "skipped": skipped, "unrecognized": unrecognized},
+            )
+            messages.success(request, f"Saved {len(updated)} secret(s): {', '.join(updated)}.")
+
+        if skipped:
+            messages.warning(request, f"Skipped (empty value): {', '.join(skipped)}.")
+        if unrecognized:
+            messages.warning(request, f"Ignored (not a recognized key): {', '.join(unrecognized)}.")
+
+        return redirect("portal:admin_secrets")

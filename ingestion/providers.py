@@ -117,12 +117,25 @@ class GoogleDriveProvider(DriveProvider):
     """
 
     def __init__(self) -> None:
-        if not settings.GOOGLE_SERVICE_ACCOUNT_JSON_PATH:
+        # Imported lazily (not at module level) to avoid a hard import-time
+        # dependency from ingestion/ on portal/ — this is the one real
+        # consumer of portal.secrets.get_secret's DB-first-then-env-fallback
+        # lookup: an Admin-uploaded value wins if set, else this falls
+        # through to the GOOGLE_SERVICE_ACCOUNT_JSON_PATH already read into
+        # settings at startup, so nothing changes for anyone not using the
+        # Secrets screen.
+        from portal.secrets import get_secret
+
+        self.service_account_path = get_secret(
+            "GOOGLE_SERVICE_ACCOUNT_JSON_PATH", settings.GOOGLE_SERVICE_ACCOUNT_JSON_PATH
+        )
+        if not self.service_account_path:
             raise DriveNotConfiguredError(
                 "GoogleDriveProvider needs GOOGLE_SERVICE_ACCOUNT_JSON_PATH set to a real "
                 "Google Cloud service-account key (Manual Research & Data Collection Guide "
-                "§7.1). Set DRIVE_PROVIDER=mock to keep developing against the local "
-                "mock_drive_data/ tree until that's available."
+                "§7.1) — either in .env or via the Admin Secrets screen. Set "
+                "DRIVE_PROVIDER=mock to keep developing against the local mock_drive_data/ "
+                "tree until that's available."
             )
 
     def parse_folder_id(self, folder_link: str) -> str:

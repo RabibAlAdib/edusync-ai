@@ -236,3 +236,14 @@ DRIVE_WEBHOOK_TOKEN = os.environ.get("DRIVE_WEBHOOK_TOKEN", "")
 # default LLM_DEFAULT_PROVIDER above; update together if that changes
 # (Gemini's embedding-001 is 768-dim).
 EMBEDDING_DIMENSIONS = int(os.environ.get("EMBEDDING_DIMENSIONS", "1536"))
+
+# ------------------------------------------------------------------
+# portal/ app — Admin "Secrets" screen (encrypted .env-upload)
+# ------------------------------------------------------------------
+# The master key for portal.secrets' Fernet encryption. This is itself a
+# bootstrap secret — it cannot live in the database it unlocks — so it
+# has no insecure dev fallback like SECRET_KEY does: an unset key simply
+# means the Secrets screen refuses to save anything, rather than
+# silently encrypting with a guessable default. Generate with:
+#   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+SECRETS_ENCRYPTION_KEY = os.environ.get("SECRETS_ENCRYPTION_KEY", "")

@@ -35,5 +35,8 @@ Pillow==11.0.0
 # --- Document text extraction (ingestion/ app, Week 4) ---
 pypdf==5.1.0
 
+# --- Encrypted secrets store (portal/ Admin "Secrets" screen) ---
+cryptography==44.0.0
+
 # --- Production server ---
 gunicorn==23.0.0
