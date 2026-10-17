@@ -4,14 +4,16 @@ chat — the 4 intent-path handlers (Chatbot Spec §4), dispatched by
 "needs_faculty_attention"} — so the SSE view (chat/views.py) doesn't need
 to know anything about which path ran.
 
-Two paths are fully real today (structured_data, escalation — neither one
-needs an LLM). The other two (homework_eval, rag) call straight through to
-`llm.services`, which is still the Week 2 stub: they correctly surface
-`LLMNotConfiguredError` as an honest "not connected yet" message rather
-than fabricating an answer — the same "real architecture, stub model call"
-shape used throughout this project (ingestion's embedding step is the
-closest precedent). Nothing here needs to change once a real key lands;
-only `llm/services.py`'s two raises get replaced with real provider calls.
+As of Week 6: structured_data (now including the solution-format lookup)
+and escalation are fully real and need no LLM. `rag` is now real for
+retrieval (chat.rag queries ingestion.Chunk via pgvector) but still needs
+a real LLM key to word the actual answer — see `handle_rag` below for how
+those two facts combine into three distinct, honest outcomes.
+`homework_eval` still calls straight through to `llm.services`, which is
+still the Week 2 stub: it correctly surfaces `LLMNotConfiguredError` as an
+honest "not connected yet" message rather than fabricating an answer.
+Nothing here needs to change once a real key lands; only
+`llm/services.py`'s raises get replaced with real provider calls.
 """
 
 from __future__ import annotations
@@ -19,12 +21,25 @@ from __future__ import annotations
 from accounts.models import AuditLog
 from llm.services import LLMNotConfiguredError, analyze_image, generate_text
 
-from .intents import Intent
+from .intents import SOLUTION_FORMAT_KEYWORDS, Intent
+from .rag import build_context, retrieve_relevant_chunks
 
 NOT_CONFIGURED_RAG_MESSAGE = (
     "I can't generate a real answer yet — no AI model is connected on this "
     "server. An instructor can still help directly, or you can escalate "
     "this question to {faculty} now."
+)
+
+FOUND_BUT_NOT_CONFIGURED_RAG_MESSAGE = (
+    "I found material that looks relevant ({sources}), but I can't word an "
+    "answer from it yet — no AI model is connected on this server. You can "
+    "open those files yourself, or escalate this question to {faculty} now."
+)
+
+NO_RELEVANT_MATERIAL_MESSAGE = (
+    "I don't have anything in {course}'s approved material that covers "
+    "that, so I don't want to guess. You can escalate this question to "
+    "{faculty} now, or rephrase it in case I'm missing the match."
 )
 
 NOT_CONFIGURED_VISION_MESSAGE = (
@@ -33,21 +48,59 @@ NOT_CONFIGURED_VISION_MESSAGE = (
     "directly for now."
 )
 
+NO_SOLUTION_FORMAT_MESSAGE = (
+    "{faculty} hasn't shared a solution/answer format example for this "
+    "course yet. You can escalate this question to {faculty} now to ask "
+    "directly."
+)
+
 
 def _faculty_label(course) -> str:
     name = course.owner.get_full_name() or course.owner.username
     return f"{name} ({course.code})"
 
 
-def handle_structured_data(course) -> dict:
+def _handle_solution_format(course) -> dict:
     """
-    Exam date/time/room and syllabus lookups must come from a database
-    table, never the model's memory (Custom Instruction.md, design rule 1).
-    The Routine & Exam Conflict Resolver module that will actually hold
-    this data doesn't exist until Week 8 — so correctly saying "I don't
-    have that yet" is the compliant behavior for an empty data source, not
-    a shortcut being taken here.
+    Faculty-uploaded solved-example images (chat.models.SolutionFormat),
+    returned exactly as faculty shared them — a DB lookup, not a RAG
+    answer, same as the structured-data facts below.
     """
+    formats = list(course.solution_formats.select_related("uploaded_by")[:5])
+    if not formats:
+        return {
+            "content": NO_SOLUTION_FORMAT_MESSAGE.format(faculty=_faculty_label(course)),
+            "citations": [],
+            "needs_faculty_attention": False,
+        }
+
+    lines = [f"Here's what {_faculty_label(course)} has shared on answer format:"]
+    for sf in formats:
+        lines.append(f"- \"{sf.title}\": {sf.image.url}" + (f" — {sf.note}" if sf.note else ""))
+    return {
+        "content": "\n".join(lines),
+        "citations": [{"solution_format_id": sf.pk, "title": sf.title} for sf in formats],
+        "needs_faculty_attention": False,
+    }
+
+
+def handle_structured_data(course, message_text: str = "") -> dict:
+    """
+    Exam date/time/room/syllabus facts must come from a database table,
+    never the model's memory (Custom Instruction.md, design rule 1). The
+    Routine & Exam Conflict Resolver module that will actually hold that
+    data doesn't exist until Week 8 — so correctly saying "I don't have
+    that yet" is the compliant behavior for an empty data source, not a
+    shortcut being taken here.
+
+    A solution-format request (chat.intents.SOLUTION_FORMAT_KEYWORDS)
+    shares this intent but is answered for real today — see
+    `_handle_solution_format`.
+    """
+    lowered = message_text.lower()
+    if any(keyword in lowered for keyword in SOLUTION_FORMAT_KEYWORDS):
+        return _handle_solution_format(course)
+
     return {
         "content": (
             "I don't have the official schedule loaded yet — the Routine & "
@@ -95,18 +148,24 @@ def handle_escalation(course) -> dict:
 
 def handle_rag(course, message_text: str) -> dict:
     """
-    Real retrieval (query ingestion.Chunk, build cited context) is Week 6.
-    Today this calls straight through to llm.generate_text() with no
-    retrieved context, which the Week 2 stub correctly refuses until a real
-    key exists.
+    Real retrieval (chat.rag queries ingestion.Chunk via pgvector cosine
+    distance), real refusal-over-guessing, real citations — only the final
+    wording of the answer still needs a real LLM key. Three honest
+    outcomes, in order:
+
+    1. The question itself can't be embedded yet (no LLM key at all) —
+       same "not connected" message Week 5 already gave, since retrieval
+       can't even start.
+    2. The question CAN be embedded, but nothing indexed for this course is
+       actually close enough to be relevant — refuse rather than guess
+       (Custom Instruction.md rule #3) and offer escalation.
+    3. Relevant material WAS found — try to word an answer from it. If
+       `generate_text` is still unconfigured, say so plainly while still
+       naming which files looked relevant, instead of pretending nothing
+       was found.
     """
     try:
-        result = generate_text(message_text, context=None, course_id=course.pk)
-        return {
-            "content": result.text,
-            "citations": result.citations,
-            "needs_faculty_attention": False,
-        }
+        retrieved = retrieve_relevant_chunks(course=course, query_text=message_text)
     except LLMNotConfiguredError:
         return {
             "content": NOT_CONFIGURED_RAG_MESSAGE.format(faculty=_faculty_label(course)),
@@ -114,9 +173,38 @@ def handle_rag(course, message_text: str) -> dict:
             "needs_faculty_attention": False,
         }
 
+    if not retrieved:
+        return {
+            "content": NO_RELEVANT_MATERIAL_MESSAGE.format(
+                course=course.code, faculty=_faculty_label(course)
+            ),
+            "citations": [],
+            "needs_faculty_attention": True,
+        }
+
+    citations = [item.citation for item in retrieved]
+    try:
+        result = generate_text(
+            message_text, context=build_context(retrieved), course_id=course.pk
+        )
+        return {
+            "content": result.text,
+            "citations": result.citations or citations,
+            "needs_faculty_attention": False,
+        }
+    except LLMNotConfiguredError:
+        sources = ", ".join(item.label for item in retrieved)
+        return {
+            "content": FOUND_BUT_NOT_CONFIGURED_RAG_MESSAGE.format(
+                sources=sources, faculty=_faculty_label(course)
+            ),
+            "citations": citations,
+            "needs_faculty_attention": False,
+        }
+
 
 _HANDLERS = {
-    Intent.STRUCTURED_DATA: lambda course, msg: handle_structured_data(course),
+    Intent.STRUCTURED_DATA: lambda course, msg: handle_structured_data(course, msg.content),
     Intent.HOMEWORK_EVAL: lambda course, msg: handle_homework_eval(course, msg.attachment),
     Intent.ESCALATION: lambda course, msg: handle_escalation(course),
     Intent.RAG: lambda course, msg: handle_rag(course, msg.content),

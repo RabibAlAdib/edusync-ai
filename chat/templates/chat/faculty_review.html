@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel">
+  <h2>Topic-level activity (all your courses)</h2>
+  <p style="color:var(--muted);">
+    Aggregated only — no per-student detail. This is what "privacy by
+    default" means here: a flagged conversation below is visible by name
+    because the flag is itself the opt-in; everything else is a count.
+  </p>
+  {% if intent_breakdown %}
+  <table class="data-table">
+    <thead><tr><th>Question type</th><th>Count</th></tr></thead>
+    <tbody>
+      {% for row in intent_breakdown %}
+      <tr>
+        <td>{{ row.intent|default:"(unclassified)" }}</td>
+        <td>{{ row.count }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No student chat activity yet.</div>
+  {% endif %}
+</div>
+
+<h2 style="margin-top:2rem;">Flagged conversations</h2>
+<p style="color:var(--muted);">
+  Escalated by a student, or where the chatbot couldn't answer and flagged
+  it itself. Opening one is logged to the audit trail.
+</p>
+{% if escalated_conversations %}
+<div class="panel" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Student</th><th>Course</th><th>Last activity</th><th></th></tr></thead>
+      <tbody>
+        {% for conv in escalated_conversations %}
+        <tr>
+          <td>{{ conv.student.get_full_name|default:conv.student.username }}</td>
+          <td>{{ conv.course.code }}</td>
+          <td>{{ conv.updated_at|date:"M j, Y H:i" }}</td>
+          <td><a href="{% url 'chat_faculty:faculty_conversation_detail' conv.pk %}" class="btn btn-outline">Open</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel"><div class="empty-state">Nothing flagged right now.</div></div>
+{% endif %}
+{% endblock %}

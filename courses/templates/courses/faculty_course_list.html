@@ -34,6 +34,7 @@
           <td>
             <a href="{% url 'courses:faculty_edit' course.pk %}" class="btn btn-outline">Manage</a>
             <a href="{% url 'ingestion:faculty_sources' course.pk %}" class="btn btn-outline">Sources</a>
+            <a href="{% url 'chat_faculty:faculty_solution_formats' course.pk %}" class="btn btn-outline">Solution Formats</a>
           </td>
         </tr>
         {% endfor %}

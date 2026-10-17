@@ -10,6 +10,10 @@ message is saved, then filled in by the SSE stream view as the reply is
 produced. A page reload mid-stream therefore shows a real "thinking…" row
 instead of nothing, and `is_complete` is what the stream view uses to tell
 a fresh request from a reconnect.
+
+`SolutionFormat` (Week 6) is a separate, simpler model: faculty-uploaded
+solved-example images, looked up directly rather than retrieved by RAG —
+see its own docstring below.
 """
 
 from __future__ import annotations
@@ -94,3 +98,36 @@ class Message(models.Model):
         if not self.attachment:
             return ""
         return self.attachment.name.rsplit("/", 1)[-1]
+
+
+class SolutionFormat(models.Model):
+    """
+    Faculty-shared solved-example material (Chatbot Spec §2's
+    "solution-format / top-paper training"; Week 6).
+
+    Delivered to students verbatim when they ask about answer format —
+    a database lookup (chat.services._handle_solution_format), never a
+    generated answer, the same "structured fact, not model guess"
+    principle Custom Instruction.md rule #1 applies to exam dates.
+    """
+
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="solution_formats")
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="uploaded_solution_formats",
+        limit_choices_to={"role": "faculty"},
+    )
+    title = models.CharField(max_length=200)
+    note = models.TextField(
+        blank=True, help_text="Faculty's explanation of the format shown in the image."
+    )
+    image = models.ImageField(upload_to="solution_formats/%Y/%m/")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.title} ({self.course.code})"

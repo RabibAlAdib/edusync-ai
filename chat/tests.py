@@ -1,28 +1,59 @@
 """
-Chat app tests (Week 5).
+Chat app tests (Week 5 + Week 6).
 
 Exercised against the real llm.services stub — generate_text/analyze_image
 really do raise LLMNotConfiguredError today, so these tests assert the
 honest fallback behavior that produces, not a mocked-out success path.
 That's the one boundary these tests don't fake past, same reasoning as
 ingestion/tests.py's docstring gives for its own LLM-adjacent tests.
+
+Week 6 adds real RAG retrieval (chat.rag, backed by pgvector) and the
+Solution-Format + Faculty Chat Review screens. Retrieval tests mock only
+`generate_embedding` (the one real external call retrieval depends on) so
+the actual cosine-distance query runs for real against real Chunk rows —
+same "mock the LLM boundary, not the logic" principle as the rest of the
+suite.
 """
 
 from __future__ import annotations
 
+import io
 import json
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from PIL import Image
 
 from accounts.models import AuditLog, Department
 from courses.models import Course, Enrollment
+from ingestion.models import Chunk, DriveFolder, SourceFile
+from llm.services import EmbeddingResult
 
 from .intents import Intent, classify_intent
-from .models import Conversation, Message
-from .services import generate_reply
+from .models import Conversation, Message, SolutionFormat
+from .rag import MAX_RELEVANT_DISTANCE, RetrievedChunk, retrieve_relevant_chunks
+from .services import generate_reply, handle_rag, handle_structured_data
+
+
+def _vector(hot_index: int, dims: int = 1536) -> list[float]:
+    """A one-hot embedding — two different indices are orthogonal
+    (cosine distance 1.0), so tests can place a query exactly on top of
+    one chunk's embedding and exactly orthogonal to another's."""
+    vec = [0.0] * dims
+    vec[hot_index] = 1.0
+    return vec
+
+
+def _tiny_png() -> SimpleUploadedFile:
+    """A real, Pillow-valid 1x1 PNG — SolutionFormat.image is an
+    ImageField, which validates actual image content on save, unlike
+    Message.attachment's plain FileField elsewhere in this suite."""
+    buf = io.BytesIO()
+    Image.new("RGB", (1, 1), color="white").save(buf, format="PNG")
+    buf.seek(0)
+    return SimpleUploadedFile("solution.png", buf.read(), content_type="image/png")
 
 User = get_user_model()
 
@@ -70,6 +101,16 @@ class ClassifyIntentTests(TestCase):
             classify_intent("Can you explain binary search trees?", has_attachment=False), Intent.RAG
         )
 
+    def test_solution_format_phrase_routes_to_structured_data(self):
+        self.assertEqual(
+            classify_intent("what's the answer format for this exam?", has_attachment=False),
+            Intent.STRUCTURED_DATA,
+        )
+        self.assertEqual(
+            classify_intent("can I see a solved example?", has_attachment=False),
+            Intent.STRUCTURED_DATA,
+        )
+
 
 class ChatTestBase(TestCase):
     @classmethod
@@ -89,6 +130,17 @@ class ChatTestBase(TestCase):
             is_student_visible=True,
         )
         Enrollment.objects.create(student=cls.student, course=cls.course)
+
+    def _make_chunk(self, *, text: str, embedding: list[float] | None, course=None, is_current=True):
+        course = course or self.course
+        folder, _ = DriveFolder.objects.get_or_create(course=course)
+        source_file = SourceFile.objects.create(
+            folder=folder, external_file_id=f"f-{SourceFile.objects.count()}", name="notes.txt"
+        )
+        return Chunk.objects.create(
+            source_file=source_file, course=course, chunk_index=0, text=text,
+            embedding=embedding, is_current=is_current,
+        )
 
 
 class GenerateReplyTests(ChatTestBase):
@@ -294,3 +346,214 @@ class ChatViewTests(ChatTestBase):
         self.client.force_login(self.student)
         resp = self.client.get(f"/student/chat/stream/{assistant_msg.pk}/")
         self.assertEqual(resp.status_code, 404)
+
+
+class RagRetrievalTests(ChatTestBase):
+    """chat.rag.retrieve_relevant_chunks — real cosine-distance query against real Chunk rows."""
+
+    @patch("chat.rag.generate_embedding")
+    def test_returns_only_the_chunk_within_the_relevance_threshold(self, mock_embed):
+        close = self._make_chunk(text="Binary search trees are...", embedding=_vector(0))
+        self._make_chunk(text="Totally unrelated topic.", embedding=_vector(1))
+        mock_embed.return_value = EmbeddingResult(vector=_vector(0), provider="mock", model="mock")
+
+        results = retrieve_relevant_chunks(course=self.course, query_text="explain BSTs")
+
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0].chunk.pk, close.pk)
+        self.assertLessEqual(results[0].distance, MAX_RELEVANT_DISTANCE)
+
+    @patch("chat.rag.generate_embedding")
+    def test_nothing_relevant_returns_empty_list(self, mock_embed):
+        self._make_chunk(text="Totally unrelated topic.", embedding=_vector(1))
+        mock_embed.return_value = EmbeddingResult(vector=_vector(0), provider="mock", model="mock")
+
+        self.assertEqual(retrieve_relevant_chunks(course=self.course, query_text="anything"), [])
+
+    @patch("chat.rag.generate_embedding")
+    def test_unembedded_and_superseded_chunks_are_excluded(self, mock_embed):
+        self._make_chunk(text="Not yet embedded.", embedding=None)
+        self._make_chunk(text="Superseded version.", embedding=_vector(0), is_current=False)
+        mock_embed.return_value = EmbeddingResult(vector=_vector(0), provider="mock", model="mock")
+
+        self.assertEqual(retrieve_relevant_chunks(course=self.course, query_text="anything"), [])
+
+    @patch("chat.rag.generate_embedding")
+    def test_chunk_from_another_course_is_excluded(self, mock_embed):
+        other_course = Course.objects.create(
+            department=self.course.department, owner=self.faculty, title="OS", code="CSE311",
+        )
+        self._make_chunk(text="Right topic, wrong course.", embedding=_vector(0), course=other_course)
+        mock_embed.return_value = EmbeddingResult(vector=_vector(0), provider="mock", model="mock")
+
+        self.assertEqual(retrieve_relevant_chunks(course=self.course, query_text="anything"), [])
+
+
+class HandleRagTests(ChatTestBase):
+    """chat.services.handle_rag — the 3 honest outcomes (Week 6 docstring)."""
+
+    def test_embedding_not_configured_is_the_week5_message(self):
+        # No mocking: llm.generate_embedding is still a real Week 2 stub.
+        reply = handle_rag(self.course, "Explain binary search trees")
+        self.assertIn("can't generate a real answer yet", reply["content"])
+        self.assertEqual(reply["citations"], [])
+        self.assertFalse(reply["needs_faculty_attention"])
+
+    @patch("chat.services.retrieve_relevant_chunks")
+    def test_nothing_relevant_refuses_and_flags_rather_than_guesses(self, mock_retrieve):
+        mock_retrieve.return_value = []
+        reply = handle_rag(self.course, "Explain something obscure")
+        self.assertIn("don't want to guess", reply["content"])
+        self.assertEqual(reply["citations"], [])
+        self.assertTrue(reply["needs_faculty_attention"])
+
+    @patch("chat.services.retrieve_relevant_chunks")
+    def test_relevant_material_found_but_generate_text_still_unconfigured(self, mock_retrieve):
+        chunk = self._make_chunk(text="Binary search trees are a...", embedding=_vector(0))
+        retrieved_item = RetrievedChunk(chunk=chunk, distance=0.0)
+        mock_retrieve.return_value = [retrieved_item]
+
+        reply = handle_rag(self.course, "Explain binary search trees")
+
+        self.assertIn("found material that looks relevant", reply["content"])
+        self.assertIn(chunk.source_file.name, reply["content"])
+        self.assertEqual(reply["citations"], [retrieved_item.citation])
+        self.assertFalse(reply["needs_faculty_attention"])
+
+
+class SolutionFormatTests(ChatTestBase):
+    """chat.services._handle_solution_format, dispatched via handle_structured_data."""
+
+    def test_no_solution_format_uploaded_yet(self):
+        reply = handle_structured_data(self.course, "can I see the answer format?")
+        self.assertIn("hasn't shared a solution/answer format", reply["content"])
+        self.assertEqual(reply["citations"], [])
+
+    def test_uploaded_solution_formats_are_listed_with_citations(self):
+        sf = SolutionFormat.objects.create(
+            course=self.course, uploaded_by=self.faculty, title="Q3 model answer",
+            note="Full marks structure", image=_tiny_png(),
+        )
+        reply = handle_structured_data(self.course, "show me a model answer please")
+        self.assertIn("Q3 model answer", reply["content"])
+        self.assertIn("Full marks structure", reply["content"])
+        self.assertEqual(reply["citations"], [{"solution_format_id": sf.pk, "title": sf.title}])
+
+    def test_schedule_keyword_is_unaffected_by_the_new_branch(self):
+        reply = handle_structured_data(self.course, "what room is the exam in?")
+        self.assertIn("Routine & Exam Conflict Resolver", reply["content"])
+
+
+class FacultySolutionFormatViewTests(ChatTestBase):
+    def test_faculty_can_upload_to_own_course(self):
+        self.client.force_login(self.faculty)
+        resp = self.client.post(
+            f"/faculty/chat/solution-formats/{self.course.pk}/upload/",
+            {"title": "Midterm format", "note": "", "image": _tiny_png()},
+        )
+        self.assertRedirects(resp, f"/faculty/chat/solution-formats/{self.course.pk}/")
+        self.assertTrue(SolutionFormat.objects.filter(course=self.course, title="Midterm format").exists())
+
+    def test_faculty_cannot_upload_to_another_faculty_members_course(self):
+        other_faculty = User.objects.create_user(
+            username="fac2", password="pw", role="faculty", department=self.course.department
+        )
+        other_course = Course.objects.create(
+            department=self.course.department, owner=other_faculty, title="OS", code="CSE311"
+        )
+        self.client.force_login(self.faculty)
+        resp = self.client.post(
+            f"/faculty/chat/solution-formats/{other_course.pk}/upload/",
+            {"title": "x", "note": "", "image": _tiny_png()},
+        )
+        self.assertEqual(resp.status_code, 404)
+
+    def test_list_view_shows_uploaded_formats(self):
+        SolutionFormat.objects.create(
+            course=self.course, uploaded_by=self.faculty, title="Sample paper", image=_tiny_png()
+        )
+        self.client.force_login(self.faculty)
+        resp = self.client.get(f"/faculty/chat/solution-formats/{self.course.pk}/")
+        self.assertContains(resp, "Sample paper")
+
+    def test_student_forbidden(self):
+        self.client.force_login(self.student)
+        resp = self.client.get(f"/faculty/chat/solution-formats/{self.course.pk}/")
+        self.assertEqual(resp.status_code, 403)
+
+
+class FacultyChatReviewViewTests(ChatTestBase):
+    def test_only_flagged_conversations_are_listed_identified(self):
+        flagged_conv = Conversation.objects.create(student=self.student, course=self.course)
+        Message.objects.create(
+            conversation=flagged_conv, sender=Message.Sender.ASSISTANT,
+            needs_faculty_attention=True,
+        )
+        quiet_conv = Conversation.objects.create(student=self.other_student, course=self.course)
+        Message.objects.create(
+            conversation=quiet_conv, sender=Message.Sender.ASSISTANT, needs_faculty_attention=False
+        )
+
+        self.client.force_login(self.faculty)
+        resp = self.client.get("/faculty/chat/review/")
+
+        self.assertEqual(list(resp.context["escalated_conversations"]), [flagged_conv])
+
+    def test_intent_breakdown_counts_student_messages_by_intent(self):
+        conv = Conversation.objects.create(student=self.student, course=self.course)
+        Message.objects.create(
+            conversation=conv, sender=Message.Sender.STUDENT, intent=Intent.RAG, content="a"
+        )
+        Message.objects.create(
+            conversation=conv, sender=Message.Sender.STUDENT, intent=Intent.RAG, content="b"
+        )
+        Message.objects.create(
+            conversation=conv, sender=Message.Sender.STUDENT, intent=Intent.ESCALATION, content="c"
+        )
+
+        self.client.force_login(self.faculty)
+        resp = self.client.get("/faculty/chat/review/")
+        counts = {row["intent"]: row["count"] for row in resp.context["intent_breakdown"]}
+        self.assertEqual(counts[Intent.RAG], 2)
+        self.assertEqual(counts[Intent.ESCALATION], 1)
+
+    def test_opening_a_flagged_conversation_writes_an_audit_log_entry(self):
+        conv = Conversation.objects.create(student=self.student, course=self.course)
+        Message.objects.create(
+            conversation=conv, sender=Message.Sender.ASSISTANT, needs_faculty_attention=True
+        )
+        self.client.force_login(self.faculty)
+        resp = self.client.get(f"/faculty/chat/review/{conv.pk}/")
+        self.assertEqual(resp.status_code, 200)
+        entry = AuditLog.objects.get(action="chat_identified_view")
+        self.assertEqual(entry.actor, self.faculty)
+        self.assertEqual(entry.target_id, str(conv.pk))
+
+    def test_unflagged_conversation_detail_404s_even_for_the_owning_faculty(self):
+        conv = Conversation.objects.create(student=self.student, course=self.course)
+        Message.objects.create(
+            conversation=conv, sender=Message.Sender.ASSISTANT, needs_faculty_attention=False
+        )
+        self.client.force_login(self.faculty)
+        resp = self.client.get(f"/faculty/chat/review/{conv.pk}/")
+        self.assertEqual(resp.status_code, 404)
+
+    def test_other_faculty_members_flagged_conversation_404s(self):
+        other_faculty = User.objects.create_user(
+            username="fac3", password="pw", role="faculty", department=self.course.department
+        )
+        other_course = Course.objects.create(
+            department=self.course.department, owner=other_faculty, title="OS", code="CSE399"
+        )
+        conv = Conversation.objects.create(student=self.student, course=other_course)
+        Message.objects.create(
+            conversation=conv, sender=Message.Sender.ASSISTANT, needs_faculty_attention=True
+        )
+        self.client.force_login(self.faculty)
+        resp = self.client.get(f"/faculty/chat/review/{conv.pk}/")
+        self.assertEqual(resp.status_code, 404)
+
+    def test_student_forbidden_from_review_screen(self):
+        self.client.force_login(self.student)
+        resp = self.client.get("/faculty/chat/review/")
+        self.assertEqual(resp.status_code, 403)

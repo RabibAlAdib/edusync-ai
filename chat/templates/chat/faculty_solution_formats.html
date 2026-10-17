@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  <a href="{% url 'courses:faculty_list' %}" class="btn btn-outline">← All Courses</a>
+</div>
+
+<div class="panel" style="max-width:560px;">
+  <h2>Upload a solution/answer format — {{ course.code }}</h2>
+  <p style="color:var(--muted);">
+    Share a solved example or a top student's paper so students can ask the
+    chatbot what format to follow. Shared exactly as uploaded — the chatbot
+    never generates or alters it.
+  </p>
+  <form method="post" action="{% url 'chat_faculty:faculty_solution_format_upload' course.pk %}" enctype="multipart/form-data">
+    {% csrf_token %}
+    <div class="form-field">
+      <label for="{{ form.title.id_for_label }}">Title</label>
+      {{ form.title }}
+    </div>
+    <div class="form-field">
+      <label for="{{ form.note.id_for_label }}">Note (optional)</label>
+      {{ form.note }}
+    </div>
+    <div class="form-field">
+      <label for="{{ form.image.id_for_label }}">Image</label>
+      {{ form.image }}
+    </div>
+    <button type="submit" class="btn btn-teal">Upload</button>
+  </form>
+</div>
+
+<h2 style="margin-top:2rem;">Shared with students for {{ course.code }}</h2>
+{% if formats %}
+<div class="panel" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Title</th><th>Note</th><th>Uploaded</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for sf in formats %}
+        <tr>
+          <td>{{ sf.title }}</td>
+          <td>{{ sf.note|default:"—" }}</td>
+          <td>{{ sf.created_at|date:"M j, Y" }}</td>
+          <td><a href="{{ sf.image.url }}" target="_blank" rel="noopener">View image</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel"><div class="empty-state">Nothing uploaded yet for this course.</div></div>
+{% endif %}
+{% endblock %}

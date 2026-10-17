@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Conversation, Message
+from .models import Conversation, Message, SolutionFormat
 
 
 class MessageInline(admin.TabularInline):
@@ -30,3 +30,9 @@ class MessageAdmin(admin.ModelAdmin):
         "created_at",
     )
     list_filter = ("sender", "intent", "needs_faculty_attention", "is_complete")
+
+
+@admin.register(SolutionFormat)
+class SolutionFormatAdmin(admin.ModelAdmin):
+    list_display = ("title", "course", "uploaded_by", "created_at")
+    list_filter = ("course",)

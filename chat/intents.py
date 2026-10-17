@@ -42,6 +42,25 @@ STRUCTURED_DATA_KEYWORDS = (
     "routine",
 )
 
+# A solution-format request ("show me the answer format faculty uses") is
+# a faculty-uploaded-image lookup (chat.models.SolutionFormat), not a
+# generated answer — the same "DB fact, not model guess" shape as the
+# exam/schedule keywords above, so it shares the STRUCTURED_DATA intent
+# and chat.services.handle_structured_data branches on these keywords
+# internally. Kept as its own tuple (rather than merged into the one
+# above) because the two map to two different lookups once dispatched.
+SOLUTION_FORMAT_KEYWORDS = (
+    "solution format",
+    "solution formate",
+    "answer format",
+    "answer formate",
+    "example answer",
+    "sample answer",
+    "model answer",
+    "solved example",
+    "exam format",
+)
+
 
 class Intent:
     RAG = "rag"
@@ -74,7 +93,7 @@ def classify_intent(text: str, *, has_attachment: bool) -> str:
     if any(phrase in lowered for phrase in ESCALATION_PHRASES):
         return Intent.ESCALATION
 
-    if any(keyword in lowered for keyword in STRUCTURED_DATA_KEYWORDS):
+    if any(keyword in lowered for keyword in STRUCTURED_DATA_KEYWORDS + SOLUTION_FORMAT_KEYWORDS):
         return Intent.STRUCTURED_DATA
 
     return Intent.RAG

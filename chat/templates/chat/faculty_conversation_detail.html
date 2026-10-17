@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  <a href="{% url 'chat_faculty:faculty_review' %}" class="btn btn-outline">← Flagged Conversations</a>
+</div>
+
+<div class="panel">
+  <h2>{{ conversation.course.code }} — {{ conversation.student.get_full_name|default:conversation.student.username }}</h2>
+  <p style="color:var(--muted);">
+    Read-only. This conversation is visible here because it was flagged —
+    opening it has been recorded in the audit log.
+  </p>
+
+  <div id="thread">
+    {% for message in chat_messages %}
+      {% if message.sender == "student" %}
+        <div class="chat-bubble student">
+          {% if message.intent %}<span class="intent-tag">{{ message.get_intent_display }}</span>{% endif %}
+          {{ message.content }}
+          {% if message.attachment %}
+            <div><a href="{{ message.attachment.url }}" style="color:#bfe3ff;" target="_blank" rel="noopener">📎 {{ message.attachment_filename }}</a></div>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="chat-bubble assistant">
+          <span class="content">{{ message.content }}</span>
+          {% if message.needs_faculty_attention %}
+            <span class="escalation-tag">Flagged for faculty</span>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

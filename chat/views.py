@@ -28,15 +28,18 @@ import time
 from collections.abc import Iterator
 
 from django.contrib import messages
+from django.db.models import Count
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 from django.views.generic import DetailView, TemplateView
 
 from accounts.mixins import RoleRequiredMixin
+from accounts.models import AuditLog
 from courses.models import Course
-from portal.views import STUDENT_NAV
+from portal.views import FACULTY_NAV, STUDENT_NAV
 
+from .forms import SolutionFormatForm
 from .intents import classify_intent
 from .models import Conversation, Message
 from .services import generate_reply
@@ -202,4 +205,140 @@ class StreamReplyView(RoleRequiredMixin, View):
         response = StreamingHttpResponse(stream(), content_type="text/event-stream")
         response["Cache-Control"] = "no-cache"
         response["X-Accel-Buffering"] = "no"  # disable reverse-proxy buffering in prod (NFR: real streaming)
+        return response
+
+
+# --- Week 6: Solution-Format upload (Faculty) -------------------------------
+
+
+class FacultySolutionFormatListView(RoleRequiredMixin, TemplateView):
+    """Screen: Faculty — Solution-Format Upload. Per-course, like Sources:
+    Drive Training — a solved-example format is a per-course concept."""
+
+    allowed_role = "faculty"
+    template_name = "chat/faculty_solution_formats.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        course = get_object_or_404(Course, pk=self.kwargs["course_pk"], owner=self.request.user)
+        ctx.update(
+            page_title=f"Solution Formats — {course.code}",
+            active_nav="solution_formats",
+            nav_items=FACULTY_NAV,
+            course=course,
+            formats=course.solution_formats.select_related("uploaded_by"),
+            form=SolutionFormatForm(),
+        )
+        return ctx
+
+
+class FacultySolutionFormatUploadView(RoleRequiredMixin, View):
+    allowed_role = "faculty"
+
+    def post(self, request, course_pk):
+        course = get_object_or_404(Course, pk=course_pk, owner=request.user)
+        form = SolutionFormatForm(request.POST, request.FILES)
+        if form.is_valid():
+            solution_format = form.save(commit=False)
+            solution_format.course = course
+            solution_format.uploaded_by = request.user
+            solution_format.save()
+            messages.success(request, f'"{solution_format.title}" uploaded.')
+        else:
+            messages.error(request, "Couldn't save that — check the title and image fields.")
+        return redirect("chat_faculty:faculty_solution_formats", course_pk=course.pk)
+
+
+# --- Week 6: Faculty chat review (privacy-by-default) -----------------------
+
+
+class FacultyChatReviewView(RoleRequiredMixin, TemplateView):
+    """
+    Screen: Faculty — Insights (chat review half; Chatbot Spec §6, Custom
+    Instruction.md rule #4 — "privacy by default: faculty see topic-level
+    analytics; identified chats only with student opt-in or a flag rule").
+
+    Every student message already carries `needs_faculty_attention` — set
+    on an explicit escalation or whenever a path's real backend isn't
+    configured yet (both are the "flag rule" this design rule names).
+    Those conversations are listed here identified, by name, because the
+    flag is itself the opt-in. Everything else surfaces only as an
+    aggregated intent count — never a per-student transcript — so a
+    faculty member cannot casually browse a student's private questions
+    unless that student (or the system, on their behalf) actually flagged
+    something.
+    """
+
+    allowed_role = "faculty"
+    template_name = "chat/faculty_review.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        courses = Course.objects.filter(owner=self.request.user)
+        escalated = (
+            Conversation.objects.filter(course__in=courses, messages__needs_faculty_attention=True)
+            .select_related("student", "course")
+            .distinct()
+        )
+        intent_breakdown = (
+            Message.objects.filter(
+                conversation__course__in=courses, sender=Message.Sender.STUDENT
+            )
+            .values("intent")
+            .annotate(count=Count("id"))
+            .order_by("-count")
+        )
+        ctx.update(
+            page_title="Chat Review & Insights",
+            active_nav="insights",
+            nav_items=FACULTY_NAV,
+            courses=courses,
+            escalated_conversations=escalated,
+            intent_breakdown=intent_breakdown,
+        )
+        return ctx
+
+
+class FacultyConversationDetailView(RoleRequiredMixin, DetailView):
+    """
+    Read-only full-transcript view of ONE conversation — reachable only
+    for a conversation that has actually been flagged
+    (needs_faculty_attention=True on some message), enforced at the
+    queryset level, not just hidden in the UI. Viewing writes an AuditLog
+    entry: "every identified-chat view... is written here" is literally
+    what accounts.models.AuditLog's own docstring already promised.
+    """
+
+    allowed_role = "faculty"
+    template_name = "chat/faculty_conversation_detail.html"
+    context_object_name = "conversation"
+
+    def get_queryset(self):
+        courses = Course.objects.filter(owner=self.request.user)
+        return (
+            Conversation.objects.filter(course__in=courses, messages__needs_faculty_attention=True)
+            .select_related("student", "course")
+            .distinct()
+        )
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        student_label = self.object.student.get_full_name() or self.object.student.username
+        ctx.update(
+            page_title=f"Conversation — {student_label}",
+            active_nav="insights",
+            nav_items=FACULTY_NAV,
+            chat_messages=self.object.messages.select_related("replies_to"),
+        )
+        return ctx
+
+    def get(self, request, *args, **kwargs):
+        response = super().get(request, *args, **kwargs)
+        AuditLog.objects.create(
+            actor=request.user,
+            action="chat_identified_view",
+            target_type="Conversation",
+            target_id=str(self.object.pk),
+            detail={"student": self.object.student.username, "course": self.object.course.code},
+        )
         return response

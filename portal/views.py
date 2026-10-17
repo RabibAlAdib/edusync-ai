@@ -39,9 +39,16 @@ FACULTY_NAV = [
         # which now has a "Sources" link on every row (Week 4).
         "url": "/faculty/courses/",
     },
-    {"key": "solution_formats", "label": "Solution-Format Upload", "icon": "\U0001F5BC️", "url": "#"},
+    {
+        "key": "solution_formats",
+        "label": "Solution-Format Upload",
+        "icon": "\U0001F5BC️",
+        # Per-course, like Sources above — points at the course list, which
+        # now has a "Solution Formats" link on every row (Week 6).
+        "url": "/faculty/courses/",
+    },
     {"key": "evaluations", "label": "Evaluations", "icon": "\U0001F4DD", "url": "#"},
-    {"key": "insights", "label": "Insights", "icon": "\U0001F4CA", "url": "#"},
+    {"key": "insights", "label": "Insights", "icon": "\U0001F4CA", "url": "/faculty/chat/review/"},
     {"key": "constraints", "label": "Exam & Routine Constraints", "icon": "\U0001F5D3️", "url": "#"},
     {"key": "settings", "label": "Settings", "icon": "⚙️", "url": "/settings/"},
 ]
