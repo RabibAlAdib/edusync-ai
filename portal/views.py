@@ -18,9 +18,19 @@ from .secrets import SECRETS_ALLOWLIST, SecretsEncryptionNotConfiguredError, set
 
 ADMIN_NAV = [
     {"key": "dashboard", "label": "Dashboard", "icon": "\U0001F3E0", "url": "/admin-portal/"},
-    {"key": "users", "label": "Users & Departments", "icon": "\U0001F465", "url": "/admin/accounts/user/"},
-    {"key": "buildings", "label": "Buildings & Rooms", "icon": "\U0001F3E2", "url": "#"},
-    {"key": "scheduler_setup", "label": "Scheduler Setup", "icon": "\U0001F9EE", "url": "#"},
+    {"key": "users", "label": "Users & Departments", "icon": "\U0001F465", "url": "/accounts/admin/users/"},
+    {
+        "key": "buildings",
+        "label": "Buildings & Rooms",
+        "icon": "\U0001F3E2",
+        "url": "/scheduler-admin/buildings/",
+    },
+    {
+        "key": "scheduler_setup",
+        "label": "Scheduler Setup",
+        "icon": "\U0001F9EE",
+        "url": "/scheduler-admin/scheduler-setup/",
+    },
     {"key": "conflicts", "label": "Conflict Report", "icon": "⚠️", "url": "#"},
     {"key": "published", "label": "Published Schedule", "icon": "\U0001F4C5", "url": "#"},
     {"key": "secrets", "label": "Secrets", "icon": "\U0001F510", "url": "/admin-portal/secrets/"},
@@ -54,7 +64,22 @@ FACULTY_NAV = [
         "url": "/faculty/evaluations/",
     },
     {"key": "insights", "label": "Insights", "icon": "\U0001F4CA", "url": "/faculty/chat/review/"},
-    {"key": "constraints", "label": "Exam & Routine Constraints", "icon": "\U0001F5D3️", "url": "#"},
+    {
+        "key": "constraints",
+        "label": "Exam & Routine Constraints",
+        "icon": "\U0001F5D3️",
+        "url": "/faculty/constraints/",
+    },
+    {
+        "key": "agent_queue",
+        "label": "Scheduling Agent Queue",
+        "icon": "\U0001F9EE",
+        # Visible to every Faculty user; SchedulingAgentRequiredMixin (not
+        # this nav list) is what actually gates the screen to one currently
+        # holding an active SchedulingAgentAssignment — see that mixin's
+        # own docstring.
+        "url": "/agent/queue/",
+    },
     {"key": "settings", "label": "Settings", "icon": "⚙️", "url": "/settings/"},
 ]
 

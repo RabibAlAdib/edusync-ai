@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel" style="max-width:560px;">
+  {% if form.non_field_errors %}
+    <div class="form-errors">{{ form.non_field_errors }}</div>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+
+    <div class="form-field">
+      <label for="{{ form.floor.id_for_label }}">Floor</label>
+      {{ form.floor }}
+      {% if form.floor.errors %}<div class="form-errors">{{ form.floor.errors }}</div>{% endif %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.room_number.id_for_label }}">Room number</label>
+      {{ form.room_number }}
+      {% if form.room_number.errors %}<div class="form-errors">{{ form.room_number.errors }}</div>{% endif %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.capacity.id_for_label }}">Capacity</label>
+      {{ form.capacity }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.room_type.id_for_label }}">Room type</label>
+      {{ form.room_type }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.department_affinity.id_for_label }}">Department affinity (optional — shared if blank)</label>
+      {{ form.department_affinity }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.equipment_text.id_for_label }}">Equipment</label>
+      {{ form.equipment_text }}
+      <small style="color:var(--muted);">{{ form.equipment_text.help_text }}</small>
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.status.id_for_label }}">Status</label>
+      {{ form.status }}
+    </div>
+
+    <button type="submit" class="btn btn-teal">Save Room</button>
+    <a href="{% url 'scheduler:admin_buildings_rooms' %}" class="btn btn-outline">Cancel</a>
+  </form>
+</div>
+{% endblock %}

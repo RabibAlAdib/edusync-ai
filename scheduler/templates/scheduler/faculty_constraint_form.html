@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel" style="max-width:640px;">
+  {% if form.non_field_errors %}
+    <div class="form-errors">{{ form.non_field_errors }}</div>
+  {% endif %}
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+
+    <div class="form-field">
+      <label for="{{ form.course.id_for_label }}">Course</label>
+      {{ form.course }}
+      {% if form.course.errors %}<div class="form-errors">{{ form.course.errors }}</div>{% endif %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.exam_period.id_for_label }}">Exam period</label>
+      {{ form.exam_period }}
+      <small style="color:var(--muted);">e.g. 2026-Fall-Finals</small>
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.preferred_dates_text.id_for_label }}">Preferred date(s)</label>
+      {{ form.preferred_dates_text }}
+      <small style="color:var(--muted);">{{ form.preferred_dates_text.help_text }}</small>
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.preferred_time_slot.id_for_label }}">Preferred time slot</label>
+      {{ form.preferred_time_slot }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.min_capacity.id_for_label }}">Minimum capacity</label>
+      {{ form.min_capacity }}
+      <small style="color:var(--muted);">Defaulted from the course's real enrollment count — edit if needed.</small>
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.required_room_type.id_for_label }}">Required room type (optional)</label>
+      {{ form.required_room_type }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.preferred_building.id_for_label }}">Preferred building (optional)</label>
+      {{ form.preferred_building }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.free_text_notes.id_for_label }}">Notes (free text)</label>
+      {{ form.free_text_notes }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.historical_dataset_file.id_for_label }}">Past routine/dataset (optional)</label>
+      {{ form.historical_dataset_file }}
+    </div>
+
+    <button type="submit" class="btn btn-teal">Submit Constraint</button>
+    <a href="{% url 'scheduler:faculty_constraint_list' %}" class="btn btn-outline">Cancel</a>
+  </form>
+</div>
+{% endblock %}

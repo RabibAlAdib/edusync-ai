@@ -367,6 +367,24 @@ table.data-table tr:last-child td { border-bottom: none; }
 .course-card .title { font-weight: 700; color: var(--navy-dark); }
 .course-card .meta { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
 
+/* ---------- Filter bar (Week 8: Admin Users & Departments) ---------- */
+.filter-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.filter-bar select {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 0.85rem;
+  background: #fff;
+  color: var(--ink);
+}
+.filter-bar select:focus { outline: 2px solid var(--teal); border-color: var(--teal); }
+
 /* ---------- Chat (Week 5) ---------- */
 .chat-layout { display: flex; gap: 20px; align-items: flex-start; }
 .chat-sidebar { width: 260px; flex-shrink: 0; }

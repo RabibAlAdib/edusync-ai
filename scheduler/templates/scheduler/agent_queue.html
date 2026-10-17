@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel">
+  <p class="placeholder-note">
+    Submissions from the department(s)/Faculty member(s) you're assigned to pre-check, waiting for your review
+    (FR-054). Approving queues a submission for Week 9's solver; returning sends it back to the Faculty
+    member with your note.
+  </p>
+</div>
+
+{% if constraints %}
+{% for c in constraints %}
+<div class="panel" style="margin-bottom:12px;">
+  <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+    <div>
+      <h3 style="margin:0 0 4px;">{{ c.course.code }} — {{ c.course.title }}</h3>
+      <div style="color:var(--muted); font-size:0.9rem;">
+        Submitted by {{ c.submitted_by }} · {{ c.exam_period }} · Min capacity {{ c.min_capacity }}
+        {% if c.required_room_type %} · {{ c.get_required_room_type_display }}{% endif %}
+        {% if c.preferred_building %} · {{ c.preferred_building.code }}{% endif %}
+      </div>
+      {% if c.free_text_notes %}<div style="margin-top:6px;">{{ c.free_text_notes }}</div>{% endif %}
+    </div>
+    <div style="display:flex; gap:8px; flex-shrink:0;">
+      <form method="post" action="{% url 'scheduler:agent_approve' c.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-teal">Approve</button>
+      </form>
+    </div>
+  </div>
+  <form method="post" action="{% url 'scheduler:agent_return' c.pk %}" style="margin-top:12px; display:flex; gap:8px; align-items:flex-start;">
+    {% csrf_token %}
+    <div class="form-field" style="flex:1; margin-bottom:0;">
+      {{ return_form.note }}
+    </div>
+    <button type="submit" class="btn btn-outline" style="margin-top:0;">Return for correction</button>
+  </form>
+</div>
+{% endfor %}
+{% else %}
+<div class="panel">
+  <div class="empty-state">Nothing waiting on your review right now.</div>
+</div>
+{% endif %}
+{% endblock %}

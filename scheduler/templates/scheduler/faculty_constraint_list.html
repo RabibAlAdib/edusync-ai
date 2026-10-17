@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  <a href="{% url 'scheduler:faculty_constraint_create' %}" class="btn btn-teal">+ Submit Constraint</a>
+</div>
+
+{% if constraints %}
+<div class="panel" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Course</th><th>Exam period</th><th>Preferred slot</th><th>Min capacity</th><th>Status</th><th>Agent note</th></tr>
+      </thead>
+      <tbody>
+        {% for c in constraints %}
+        <tr>
+          <td>{{ c.course.code }}</td>
+          <td>{{ c.exam_period }}</td>
+          <td>{{ c.preferred_time_slot|default:"—" }}</td>
+          <td>{{ c.min_capacity }}</td>
+          <td>
+            {% if c.status == "scheduled" %}
+            <span class="badge badge-visible">{{ c.get_status_display }}</span>
+            {% elif c.status == "returned_for_correction" %}
+            <span class="badge badge-failed">{{ c.get_status_display }}</span>
+            {% elif c.status == "queued_for_solve" %}
+            <span class="badge badge-partial">{{ c.get_status_display }}</span>
+            {% else %}
+            <span class="badge badge-pending">{{ c.get_status_display }}</span>
+            {% endif %}
+          </td>
+          <td>{{ c.agent_note|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel">
+  <div class="empty-state">No constraints submitted yet. <a href="{% url 'scheduler:faculty_constraint_create' %}">Submit your first one</a>.</div>
+</div>
+{% endif %}
+{% endblock %}

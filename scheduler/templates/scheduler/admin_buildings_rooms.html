@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  <a href="{% url 'scheduler:admin_room_create' %}" class="btn btn-teal">+ Add Room</a>
+</div>
+
+<div class="panel" style="padding:20px;">
+  <h2 style="margin-top:0;">Campus Summary</h2>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Building</th><th>Floors</th><th>Rooms</th></tr></thead>
+      <tbody>
+        {% for b in buildings %}
+        <tr>
+          <td>{{ b.code }} — {{ b.name }}</td>
+          <td>{{ b.floor_count }}</td>
+          <td>{{ b.room_count }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div style="padding:20px 20px 0;">
+    <h2 style="margin-top:0;">Rooms</h2>
+    <form method="get" class="filter-bar">
+      <select name="building">
+        <option value="">All buildings</option>
+        {% for b in buildings %}
+        <option value="{{ b.pk }}" {% if selected_building == b.pk|stringformat:"s" %}selected{% endif %}>{{ b.code }}</option>
+        {% endfor %}
+      </select>
+      <select name="room_type">
+        <option value="">All room types</option>
+        {% for value, label in room_type_choices %}
+        <option value="{{ value }}" {% if value == selected_room_type %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <select name="status">
+        <option value="">All statuses</option>
+        {% for value, label in status_choices %}
+        <option value="{{ value }}" {% if value == selected_status %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-outline">Filter</button>
+      {% if selected_building or selected_room_type or selected_status %}
+      <a href="{% url 'scheduler:admin_buildings_rooms' %}" class="btn btn-outline">Clear</a>
+      {% endif %}
+    </form>
+  </div>
+
+  {% if rooms %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Room</th><th>Floor</th><th>Capacity</th><th>Type</th><th>Department affinity</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for room in rooms %}
+        <tr>
+          <td>{{ room }}</td>
+          <td>Floor {{ room.floor.floor_number }}</td>
+          <td>{{ room.capacity }}</td>
+          <td>{{ room.get_room_type_display }}</td>
+          <td>{{ room.department_affinity.code|default:"Shared" }}</td>
+          <td>
+            {% if room.status == "active" %}
+            <span class="badge badge-visible">Active</span>
+            {% elif room.status == "under_maintenance" %}
+            <span class="badge badge-partial">Under maintenance</span>
+            {% else %}
+            <span class="badge badge-hidden">Retired</span>
+            {% endif %}
+          </td>
+          <td><a href="{% url 'scheduler:admin_room_edit' room.pk %}" class="btn btn-outline">Edit</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No rooms match that filter.</div>
+  {% endif %}
+</div>
+
+{% if is_paginated %}
+<div class="page-actions" style="justify-content:center; gap:10px;">
+  {% if page_obj.has_previous %}
+  <a class="btn btn-outline" href="?page={{ page_obj.previous_page_number }}">← Prev</a>
+  {% endif %}
+  <span style="color:var(--muted); font-size:0.85rem; align-self:center;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}
+  <a class="btn btn-outline" href="?page={{ page_obj.next_page_number }}">Next →</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

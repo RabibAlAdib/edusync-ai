@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel" style="max-width:560px;">
+  {% if form.non_field_errors %}
+    <div class="form-errors">{{ form.non_field_errors }}</div>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+
+    <div class="form-field">
+      <label for="{{ form.username.id_for_label }}">Username</label>
+      {{ form.username }}
+      {% if form.username.errors %}<div class="form-errors">{{ form.username.errors }}</div>{% endif %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.email.id_for_label }}">Email</label>
+      {{ form.email }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.first_name.id_for_label }}">First name</label>
+      {{ form.first_name }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.last_name.id_for_label }}">Last name</label>
+      {{ form.last_name }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.role.id_for_label }}">Role</label>
+      {{ form.role }}
+      {% if form.role.errors %}<div class="form-errors">{{ form.role.errors }}</div>{% endif %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.department.id_for_label }}">Department</label>
+      {{ form.department }}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.password1.id_for_label }}">Password</label>
+      {{ form.password1 }}
+      {% if form.password1.errors %}<div class="form-errors">{{ form.password1.errors }}</div>{% endif %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.password2.id_for_label }}">Confirm password</label>
+      {{ form.password2 }}
+      {% if form.password2.errors %}<div class="form-errors">{{ form.password2.errors }}</div>{% endif %}
+    </div>
+
+    <button type="submit" class="btn btn-teal">Create User</button>
+    <a href="{% url 'accounts:admin_user_list' %}" class="btn btn-outline">Cancel</a>
+  </form>
+</div>
+{% endblock %}

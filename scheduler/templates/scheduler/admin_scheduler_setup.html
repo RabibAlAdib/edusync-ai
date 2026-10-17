@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  <a href="{% url 'scheduler:admin_agent_assignments' %}" class="btn btn-outline">Scheduling Agent Assignments →</a>
+</div>
+
+<div class="panel" style="padding:0;">
+  <div style="padding:20px 20px 0;"><h2 style="margin-top:0;">Time Slots</h2></div>
+  {% if time_slots %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Exam period</th><th>Slot #</th><th>Date</th><th>Start</th><th>End</th></tr></thead>
+      <tbody>
+        {% for slot in time_slots %}
+        <tr>
+          <td>{{ slot.exam_period }}</td>
+          <td>{{ slot.slot_index }}</td>
+          <td>{{ slot.date }}</td>
+          <td>{{ slot.start_time }}</td>
+          <td>{{ slot.end_time }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No time slots yet.</div>
+  {% endif %}
+  <div style="padding:16px 20px;">
+    <form method="post" action="{% url 'scheduler:admin_time_slot_create' %}" class="filter-bar">
+      {% csrf_token %}
+      {{ time_slot_form.exam_period }}
+      {{ time_slot_form.slot_index }}
+      {{ time_slot_form.date }}
+      {{ time_slot_form.start_time }}
+      {{ time_slot_form.end_time }}
+      <button type="submit" class="btn btn-teal">Add Time Slot</button>
+    </form>
+  </div>
+</div>
+
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div style="padding:20px 20px 0;"><h2 style="margin-top:0;">Blackout Periods (H6)</h2></div>
+  {% if blackout_periods %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Exam period</th><th>Date</th><th>Slot</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for bp in blackout_periods %}
+        <tr>
+          <td>{{ bp.exam_period }}</td>
+          <td>{{ bp.date }}</td>
+          <td>{{ bp.time_slot|default:"Whole day" }}</td>
+          <td>{{ bp.reason|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No blackout periods yet.</div>
+  {% endif %}
+  <div style="padding:16px 20px;">
+    <form method="post" action="{% url 'scheduler:admin_blackout_create' %}" class="filter-bar">
+      {% csrf_token %}
+      {{ blackout_form.exam_period }}
+      {{ blackout_form.date }}
+      {{ blackout_form.time_slot }}
+      {{ blackout_form.reason }}
+      <button type="submit" class="btn btn-teal">Add Blackout</button>
+    </form>
+  </div>
+</div>
+
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div style="padding:20px 20px 0;"><h2 style="margin-top:0;">Historical Datasets</h2>
+    <p class="placeholder-note">Past exam-period data to set soft preferences and benchmarks for Week 9's
+    solver (Custom Instruction.md rule #2) — file intake only this week; benchmarking against it is a Week 9 task.</p>
+  </div>
+  {% if historical_datasets %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Exam period</th><th>File</th><th>Uploaded by</th><th>Uploaded at</th><th>Parsed</th></tr></thead>
+      <tbody>
+        {% for ds in historical_datasets %}
+        <tr>
+          <td>{{ ds.exam_period|default:"—" }}</td>
+          <td><a href="{{ ds.file.url }}">{{ ds.file.name }}</a></td>
+          <td>{{ ds.uploaded_by|default:"—" }}</td>
+          <td>{{ ds.uploaded_at }}</td>
+          <td>
+            {% if ds.parsed %}
+            <span class="badge badge-visible">Parsed</span>
+            {% else %}
+            <span class="badge badge-pending">Not yet</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No historical datasets uploaded yet.</div>
+  {% endif %}
+  <div style="padding:16px 20px;">
+    <form method="post" action="{% url 'scheduler:admin_dataset_upload' %}" enctype="multipart/form-data" class="filter-bar">
+      {% csrf_token %}
+      {{ dataset_form.exam_period }}
+      <input type="file" name="file" required>
+      <button type="submit" class="btn btn-teal">Upload Dataset</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

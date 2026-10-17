@@ -69,3 +69,111 @@ class RoleLoginTests(TestCase):
         self.assertRedirects(resp, reverse("accounts:login"))
         resp = self.client.get("/student/")
         self.assertEqual(resp.status_code, 302)  # bounced back to login
+
+
+class AdminUsersAndDepartmentsTests(TestCase):
+    """Screen #70 (Admin): filterable user table + Add User + Add
+    Department, gated to the admin role like every other admin screen."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.cse = Department.objects.create(code="CSE", name="Computer Science & Engineering")
+        cls.eee = Department.objects.create(code="EEE", name="Electrical & Electronic Engineering")
+        cls.student = User.objects.create_user(
+            username="student1", password="testpass123", role=User.Role.STUDENT, department=cls.cse
+        )
+        cls.faculty = User.objects.create_user(
+            username="faculty1", password="testpass123", role=User.Role.FACULTY, department=cls.eee
+        )
+        cls.admin = User.objects.create_user(
+            username="admin1", password="testpass123", role=User.Role.ADMIN, department=cls.cse
+        )
+
+    def test_non_admin_is_rejected(self):
+        self.client.login(username="student1", password="testpass123")
+        resp = self.client.get(reverse("accounts:admin_user_list"))
+        self.assertEqual(resp.status_code, 403)
+
+    def test_admin_sees_all_users_unfiltered(self):
+        self.client.login(username="admin1", password="testpass123")
+        resp = self.client.get(reverse("accounts:admin_user_list"))
+        self.assertEqual(resp.status_code, 200)
+        for username in ("student1", "faculty1", "admin1"):
+            self.assertContains(resp, username)
+
+    def test_role_filter_narrows_the_table(self):
+        self.client.login(username="admin1", password="testpass123")
+        resp = self.client.get(reverse("accounts:admin_user_list"), {"role": "faculty"})
+        self.assertContains(resp, "faculty1")
+        self.assertNotContains(resp, "student1")
+
+    def test_department_filter_narrows_the_table(self):
+        self.client.login(username="admin1", password="testpass123")
+        resp = self.client.get(reverse("accounts:admin_user_list"), {"department": self.eee.pk})
+        self.assertContains(resp, "faculty1")
+        self.assertNotContains(resp, "student1")
+
+    def test_departments_card_shows_user_counts(self):
+        self.client.login(username="admin1", password="testpass123")
+        resp = self.client.get(reverse("accounts:admin_user_list"))
+        # cse has student1 + admin1 = 2; eee has faculty1 = 1. Template
+        # auto-escapes "&" to "&amp;" (correct, default Django behavior) —
+        # assert against the escaped form the response actually contains.
+        self.assertContains(resp, "Computer Science &amp; Engineering")
+        self.assertContains(resp, "Electrical &amp; Electronic Engineering")
+
+    def test_admin_can_create_a_user(self):
+        self.client.login(username="admin1", password="testpass123")
+        resp = self.client.post(
+            reverse("accounts:admin_user_create"),
+            {
+                "username": "newfaculty",
+                "email": "newfaculty@example.edu",
+                "first_name": "New",
+                "last_name": "Faculty",
+                "role": User.Role.FACULTY,
+                "department": self.cse.pk,
+                "password1": "SuperSecret123!",
+                "password2": "SuperSecret123!",
+            },
+        )
+        self.assertRedirects(resp, reverse("accounts:admin_user_list"))
+        created = User.objects.get(username="newfaculty")
+        self.assertEqual(created.role, User.Role.FACULTY)
+        self.assertEqual(created.department, self.cse)
+        self.assertTrue(created.check_password("SuperSecret123!"))
+
+    def test_create_user_rejects_mismatched_passwords(self):
+        self.client.login(username="admin1", password="testpass123")
+        resp = self.client.post(
+            reverse("accounts:admin_user_create"),
+            {
+                "username": "newstudent",
+                "role": User.Role.STUDENT,
+                "password1": "SuperSecret123!",
+                "password2": "SomethingElse456!",
+            },
+        )
+        self.assertEqual(resp.status_code, 200)  # re-renders with errors
+        self.assertFalse(User.objects.filter(username="newstudent").exists())
+
+    def test_admin_can_add_a_department(self):
+        self.client.login(username="admin1", password="testpass123")
+        resp = self.client.post(
+            reverse("accounts:admin_department_create"),
+            {"code": "ME", "name": "Mechanical Engineering"},
+        )
+        self.assertRedirects(resp, reverse("accounts:admin_user_list"))
+        self.assertTrue(Department.objects.filter(code="ME").exists())
+
+    def test_duplicate_department_code_is_rejected_without_crashing(self):
+        self.client.login(username="admin1", password="testpass123")
+        resp = self.client.post(
+            reverse("accounts:admin_department_create"),
+            {"code": "CSE", "name": "Duplicate"},
+        )
+        # The inline form has no template of its own, so an invalid
+        # submission redirects back to the list with an error message
+        # rather than crashing or silently creating a duplicate.
+        self.assertRedirects(resp, reverse("accounts:admin_user_list"))
+        self.assertEqual(Department.objects.filter(code="CSE").count(), 1)

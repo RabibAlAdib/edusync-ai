@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel" style="padding:0;">
+  <div style="padding:20px 20px 0;"><h2 style="margin-top:0;">Active Scheduling Agent Assignments</h2>
+    <p class="placeholder-note">Who pre-checks each department's (or Faculty member's) exam/routine
+    submissions before they reach the solve queue (FR-054). Not a 4th role on the account — any Faculty
+    user can be assigned here.</p>
+  </div>
+  {% if assignments %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Agent</th><th>Scope</th><th>Assigned</th><th></th></tr></thead>
+      <tbody>
+        {% for a in assignments %}
+        <tr>
+          <td>{{ a.agent }}</td>
+          <td>{% if a.department %}Department: {{ a.department.code }}{% else %}Faculty: {{ a.faculty }}{% endif %}</td>
+          <td>{{ a.assigned_at }}</td>
+          <td>
+            <form method="post" action="{% url 'scheduler:admin_agent_assignment_deactivate' a.pk %}" style="display:inline;">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline">End</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No active Scheduling Agent assignments yet.</div>
+  {% endif %}
+
+  <div style="padding:20px;">
+    <h2 style="margin-top:0;">Assign / Reassign</h2>
+    {% if assignment_form.non_field_errors %}
+      <div class="form-errors">{{ assignment_form.non_field_errors }}</div>
+    {% endif %}
+    <form method="post" action="{% url 'scheduler:admin_agent_assignment_create' %}">
+      {% csrf_token %}
+      <div class="form-field">
+        <label for="{{ assignment_form.agent.id_for_label }}">Scheduling Agent</label>
+        {{ assignment_form.agent }}
+      </div>
+      <div class="form-field">
+        <label for="{{ assignment_form.department.id_for_label }}">Department (whole-department scope)</label>
+        {{ assignment_form.department }}
+      </div>
+      <div class="form-field">
+        <label for="{{ assignment_form.faculty.id_for_label }}">— or — Faculty member (one person's own submissions)</label>
+        {{ assignment_form.faculty }}
+      </div>
+      <small style="color:var(--muted); display:block; margin-bottom:12px;">Pick one scope, not both.</small>
+      <button type="submit" class="btn btn-teal">Save Assignment</button>
+      <a href="{% url 'scheduler:admin_scheduler_setup' %}" class="btn btn-outline">Back to Scheduler Setup</a>
+    </form>
+  </div>
+</div>
+{% endblock %}
