@@ -51,4 +51,80 @@
 {% else %}
 <div class="panel"><div class="empty-state">Nothing flagged right now.</div></div>
 {% endif %}
+
+<h2 style="margin-top:2rem;">Students who may be struggling</h2>
+<p style="color:var(--muted);">
+  A count, not a diagnosis: students with {{ struggle_flag_threshold }} or more
+  flagged messages in one course. Worth a check-in, not a conclusion.
+</p>
+{% if struggling_students %}
+<div class="panel" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Student</th><th>Course</th><th>Flagged messages</th></tr></thead>
+      <tbody>
+        {% for row in struggling_students %}
+        <tr>
+          <td>{{ row.conversation__student__first_name|default:row.conversation__student__username }} {{ row.conversation__student__last_name }}</td>
+          <td>{{ row.conversation__course__code }}</td>
+          <td>{{ row.flag_count }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel"><div class="empty-state">No student has crossed the flag threshold yet.</div></div>
+{% endif %}
+
+<h2 style="margin-top:2rem;">Repeated questions</h2>
+<p style="color:var(--muted);">
+  Exact-text matches asked more than once — a simple frequency count, not
+  semantic FAQ clustering (that needs a real LLM key).
+</p>
+{% if repeated_questions %}
+<div class="panel" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Question</th><th>Times asked</th></tr></thead>
+      <tbody>
+        {% for row in repeated_questions %}
+        <tr>
+          <td>{{ row.content }}</td>
+          <td>{{ row.count }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel"><div class="empty-state">No question has been asked more than once yet.</div></div>
+{% endif %}
+
+<h2 style="margin-top:2rem;">Activity, last {{ activity_window_days }} days</h2>
+<p style="color:var(--muted);">
+  Student messages per day — a table standing in for a heatmap until a
+  charting library is wired in.
+</p>
+{% if activity_by_day %}
+<div class="panel" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Day</th><th>Messages</th></tr></thead>
+      <tbody>
+        {% for row in activity_by_day %}
+        <tr>
+          <td>{{ row.day|date:"M j, Y" }}</td>
+          <td>{{ row.count }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel"><div class="empty-state">No activity in this window yet.</div></div>
+{% endif %}
 {% endblock %}

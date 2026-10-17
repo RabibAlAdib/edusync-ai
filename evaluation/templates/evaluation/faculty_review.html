@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  <a href="{% url 'evaluation:faculty_list' %}" class="btn btn-outline">← All Evaluations</a>
+</div>
+
+<div class="panel" style="max-width:720px;">
+  <h2>{{ evaluation.student.get_full_name|default:evaluation.student.username }} — {{ evaluation.course.code }}</h2>
+  <p style="color:var(--muted);">Submitted {{ evaluation.created_at|date:"M j, Y H:i" }}</p>
+
+  <h3>Submitted work</h3>
+  {% if evaluation.message.attachment %}
+  <p><a href="{{ evaluation.message.attachment.url }}" target="_blank" rel="noopener">{{ evaluation.message.attachment_filename }}</a></p>
+  {% else %}
+  <p style="color:var(--muted);">No attachment on file.</p>
+  {% endif %}
+  {% if evaluation.message.content %}
+  <p>{{ evaluation.message.content }}</p>
+  {% endif %}
+
+  <h3>AI feedback (estimate only — not a grade)</h3>
+  <div class="panel" style="background:var(--surface-alt,#f5f6f8);">
+    {% if evaluation.ai_feedback %}
+    <p style="white-space:pre-wrap;">{{ evaluation.ai_feedback }}</p>
+    {% else %}
+    <p style="color:var(--muted);">No AI feedback was recorded.</p>
+    {% endif %}
+    <p>
+      <strong>AI-suggested score:</strong>
+      {% if evaluation.ai_suggested_score is not None %}{{ evaluation.ai_suggested_score }}/{{ evaluation.max_score }}{% else %}Not parseable — review the feedback above directly.{% endif %}
+    </p>
+  </div>
+
+  <h3 style="margin-top:1.5rem;">Your decision</h3>
+  <p style="color:var(--muted);">
+    Entering the AI's suggested score as-is records this as approved; any other
+    number records it as overridden. Either way, this is the score the student sees.
+  </p>
+  <form method="post">
+    {% csrf_token %}
+    <div class="form-field">
+      <label for="{{ form.final_score.id_for_label }}">Final score (out of {{ evaluation.max_score }})</label>
+      {{ form.final_score }}
+      {% if form.final_score.errors %}<div class="field-error">{{ form.final_score.errors }}</div>{% endif %}
+    </div>
+    <div class="form-field">
+      <label for="{{ form.faculty_feedback.id_for_label }}">Feedback to student (optional)</label>
+      {{ form.faculty_feedback }}
+    </div>
+    <button type="submit" class="btn btn-teal">Save review</button>
+  </form>
+</div>
+{% endblock %}

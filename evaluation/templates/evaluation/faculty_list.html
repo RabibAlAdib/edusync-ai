@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>Pending review</h2>
+{% if pending %}
+<div class="panel" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Student</th><th>Course</th><th>AI suggested</th><th>Submitted</th><th></th></tr></thead>
+      <tbody>
+        {% for ev in pending %}
+        <tr>
+          <td>{{ ev.student.get_full_name|default:ev.student.username }}</td>
+          <td>{{ ev.course.code }}</td>
+          <td>{% if ev.ai_suggested_score is not None %}{{ ev.ai_suggested_score }}/{{ ev.max_score }}{% else %}—{% endif %}</td>
+          <td>{{ ev.created_at|date:"M j, Y H:i" }}</td>
+          <td><a href="{% url 'evaluation:faculty_review' ev.pk %}" class="btn btn-outline">Review</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel"><div class="empty-state">Nothing waiting on review.</div></div>
+{% endif %}
+
+<h2 style="margin-top:2rem;">Recently reviewed</h2>
+{% if reviewed %}
+<div class="panel" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Student</th><th>Course</th><th>Final score</th><th>Status</th><th>Reviewed</th></tr></thead>
+      <tbody>
+        {% for ev in reviewed %}
+        <tr>
+          <td>{{ ev.student.get_full_name|default:ev.student.username }}</td>
+          <td>{{ ev.course.code }}</td>
+          <td>{{ ev.final_score }}/{{ ev.max_score }}</td>
+          <td>{{ ev.get_status_display }}</td>
+          <td>{{ ev.reviewed_at|date:"M j, Y H:i" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel"><div class="empty-state">Nothing reviewed yet.</div></div>
+{% endif %}
+{% endblock %}

@@ -23,6 +23,7 @@ from llm.services import LLMNotConfiguredError, analyze_image, generate_text
 
 from .intents import SOLUTION_FORMAT_KEYWORDS, Intent
 from .rag import build_context, retrieve_relevant_chunks
+from .signals import homework_evaluated
 
 NOT_CONFIGURED_RAG_MESSAGE = (
     "I can't generate a real answer yet — no AI model is connected on this "
@@ -112,7 +113,15 @@ def handle_structured_data(course, message_text: str = "") -> dict:
     }
 
 
-def handle_homework_eval(course, attachment) -> dict:
+def handle_homework_eval(course, message) -> dict:
+    """
+    On a real vision result, fires `chat.signals.homework_evaluated`
+    rather than creating an `evaluation.Evaluation` row directly — `chat`
+    must not import `evaluation` (the app-dependency order runs the other
+    way; see chat/signals.py's docstring). `evaluation/signals.py` is what
+    actually turns this into a pending row faculty can review.
+    """
+    attachment = message.attachment
     if not attachment:
         return {
             "content": (
@@ -124,8 +133,13 @@ def handle_homework_eval(course, attachment) -> dict:
         }
     try:
         result = analyze_image(
-            attachment.path, instruction="Evaluate this homework/assignment submission."
+            attachment.path,
+            instruction=(
+                "Evaluate this homework/assignment submission. If possible, "
+                "include a clear 'Score: N/100' line."
+            ),
         )
+        homework_evaluated.send(sender=None, message=message, feedback_text=result.text)
         return {"content": result.text, "citations": [], "needs_faculty_attention": False}
     except LLMNotConfiguredError:
         return {
@@ -205,7 +219,7 @@ def handle_rag(course, message_text: str) -> dict:
 
 _HANDLERS = {
     Intent.STRUCTURED_DATA: lambda course, msg: handle_structured_data(course, msg.content),
-    Intent.HOMEWORK_EVAL: lambda course, msg: handle_homework_eval(course, msg.attachment),
+    Intent.HOMEWORK_EVAL: lambda course, msg: handle_homework_eval(course, msg),
     Intent.ESCALATION: lambda course, msg: handle_escalation(course),
     Intent.RAG: lambda course, msg: handle_rag(course, msg.content),
 }

@@ -17,6 +17,7 @@ urlpatterns = [
     path("", include("ingestion.urls")),
     path("student/chat/", include("chat.urls")),
     path("faculty/chat/", include("chat.faculty_urls")),
+    path("", include("evaluation.urls")),
     path("", include("portal.urls")),
 ]
 

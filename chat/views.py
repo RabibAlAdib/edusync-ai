@@ -27,10 +27,14 @@ import json
 import time
 from collections.abc import Iterator
 
+from datetime import timedelta
+
 from django.contrib import messages
 from django.db.models import Count
+from django.db.models.functions import TruncDate
 from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect
+from django.utils import timezone
 from django.views import View
 from django.views.generic import DetailView, TemplateView
 
@@ -48,6 +52,17 @@ from .services import generate_reply
 # visibly incremental rather than instant; has no bearing on a real
 # provider's own token timing once Week 6 wires one in.
 STREAM_WORD_DELAY = 0.04
+
+# Week 7 insights: a student with this many flagged messages in one course
+# is surfaced as "struggling" — a simple DB-only count, not a model's
+# judgment call, and deliberately conservative (one or two flags is normal
+# noise; a run of them is a pattern worth a faculty member's attention).
+STRUGGLE_FLAG_THRESHOLD = 3
+
+# How many days of "activity by day" to show — a bar-chart substitute given
+# no charting library is wired into this server-rendered stack (see the
+# faculty_review.html table it feeds).
+ACTIVITY_WINDOW_DAYS = 14
 
 
 def _sse_event(data: str, *, event: str | None = None) -> str:
@@ -288,6 +303,55 @@ class FacultyChatReviewView(RoleRequiredMixin, TemplateView):
             .annotate(count=Count("id"))
             .order_by("-count")
         )
+
+        # Struggle flag: students with STRUGGLE_FLAG_THRESHOLD+ flagged
+        # messages in one course — a count, not a diagnosis (see module
+        # docstring's privacy-by-default rationale; a name appears here
+        # only because the flags themselves are each an opt-in/system flag,
+        # same basis as the escalated-conversations list above).
+        struggling_students = (
+            Message.objects.filter(
+                conversation__course__in=courses,
+                sender=Message.Sender.STUDENT,
+                needs_faculty_attention=True,
+            )
+            .values("conversation__student__id", "conversation__student__username",
+                     "conversation__student__first_name", "conversation__student__last_name",
+                     "conversation__course__code")
+            .annotate(flag_count=Count("id"))
+            .filter(flag_count__gte=STRUGGLE_FLAG_THRESHOLD)
+            .order_by("-flag_count")
+        )
+
+        # Repeated questions: exact-text frequency, not semantic FAQ
+        # clustering (that needs an LLM/embeddings, out of scope without a
+        # real key) — still a genuinely useful, honestly-labeled proxy.
+        repeated_questions = (
+            Message.objects.filter(
+                conversation__course__in=courses, sender=Message.Sender.STUDENT
+            )
+            .exclude(content="")
+            .values("content")
+            .annotate(count=Count("id"))
+            .filter(count__gte=2)
+            .order_by("-count")[:10]
+        )
+
+        # Activity by day: a day-bucketed message count table, standing in
+        # for a heatmap chart (no charting library in this stack).
+        since = timezone.now() - timedelta(days=ACTIVITY_WINDOW_DAYS)
+        activity_by_day = (
+            Message.objects.filter(
+                conversation__course__in=courses,
+                sender=Message.Sender.STUDENT,
+                created_at__gte=since,
+            )
+            .annotate(day=TruncDate("created_at"))
+            .values("day")
+            .annotate(count=Count("id"))
+            .order_by("-day")
+        )
+
         ctx.update(
             page_title="Chat Review & Insights",
             active_nav="insights",
@@ -295,6 +359,11 @@ class FacultyChatReviewView(RoleRequiredMixin, TemplateView):
             courses=courses,
             escalated_conversations=escalated,
             intent_breakdown=intent_breakdown,
+            struggling_students=struggling_students,
+            repeated_questions=repeated_questions,
+            activity_by_day=activity_by_day,
+            struggle_flag_threshold=STRUGGLE_FLAG_THRESHOLD,
+            activity_window_days=ACTIVITY_WINDOW_DAYS,
         )
         return ctx
 

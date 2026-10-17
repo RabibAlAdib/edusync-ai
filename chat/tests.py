@@ -557,3 +557,61 @@ class FacultyChatReviewViewTests(ChatTestBase):
         self.client.force_login(self.student)
         resp = self.client.get("/faculty/chat/review/")
         self.assertEqual(resp.status_code, 403)
+
+    # --- Week 7: chat-insights extensions (struggle flag, repeated
+    # questions, activity-by-day) -------------------------------------
+
+    def test_struggling_students_only_surfaced_at_or_above_the_threshold(self):
+        conv = Conversation.objects.create(student=self.student, course=self.course)
+        quiet_conv = Conversation.objects.create(student=self.other_student, course=self.course)
+
+        # 3 flagged messages for self.student -> meets STRUGGLE_FLAG_THRESHOLD.
+        for i in range(3):
+            Message.objects.create(
+                conversation=conv, sender=Message.Sender.STUDENT,
+                content=f"q{i}", needs_faculty_attention=True,
+            )
+        # Only 1 flagged message for other_student -> below threshold.
+        Message.objects.create(
+            conversation=quiet_conv, sender=Message.Sender.STUDENT,
+            content="q", needs_faculty_attention=True,
+        )
+
+        self.client.force_login(self.faculty)
+        resp = self.client.get("/faculty/chat/review/")
+        rows = list(resp.context["struggling_students"])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["conversation__student__username"], self.student.username)
+        self.assertEqual(rows[0]["flag_count"], 3)
+
+    def test_repeated_questions_counts_exact_text_matches(self):
+        conv = Conversation.objects.create(student=self.student, course=self.course)
+        other_conv = Conversation.objects.create(student=self.other_student, course=self.course)
+        Message.objects.create(
+            conversation=conv, sender=Message.Sender.STUDENT, content="what is a hash map?"
+        )
+        Message.objects.create(
+            conversation=other_conv, sender=Message.Sender.STUDENT, content="what is a hash map?"
+        )
+        Message.objects.create(
+            conversation=conv, sender=Message.Sender.STUDENT, content="asked only once"
+        )
+
+        self.client.force_login(self.faculty)
+        resp = self.client.get("/faculty/chat/review/")
+        rows = {row["content"]: row["count"] for row in resp.context["repeated_questions"]}
+        self.assertEqual(rows.get("what is a hash map?"), 2)
+        self.assertNotIn("asked only once", rows)
+
+    def test_activity_by_day_counts_student_messages_within_the_window(self):
+        conv = Conversation.objects.create(student=self.student, course=self.course)
+        Message.objects.create(conversation=conv, sender=Message.Sender.STUDENT, content="a")
+        Message.objects.create(conversation=conv, sender=Message.Sender.STUDENT, content="b")
+        # An assistant message must not count toward student activity.
+        Message.objects.create(conversation=conv, sender=Message.Sender.ASSISTANT, content="reply")
+
+        self.client.force_login(self.faculty)
+        resp = self.client.get("/faculty/chat/review/")
+        rows = list(resp.context["activity_by_day"])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["count"], 2)

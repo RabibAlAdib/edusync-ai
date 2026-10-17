@@ -47,7 +47,12 @@ FACULTY_NAV = [
         # now has a "Solution Formats" link on every row (Week 6).
         "url": "/faculty/courses/",
     },
-    {"key": "evaluations", "label": "Evaluations", "icon": "\U0001F4DD", "url": "#"},
+    {
+        "key": "evaluations",
+        "label": "Evaluations",
+        "icon": "\U0001F4DD",
+        "url": "/faculty/evaluations/",
+    },
     {"key": "insights", "label": "Insights", "icon": "\U0001F4CA", "url": "/faculty/chat/review/"},
     {"key": "constraints", "label": "Exam & Routine Constraints", "icon": "\U0001F5D3️", "url": "#"},
     {"key": "settings", "label": "Settings", "icon": "⚙️", "url": "/settings/"},
@@ -59,7 +64,12 @@ STUDENT_NAV = [
     {"key": "chatbot", "label": "AI Chatbot", "icon": "\U0001F4AC", "url": "/student/chat/"},
     {"key": "progress", "label": "Progress", "icon": "\U0001F4C8", "url": "#"},
     {"key": "schedule", "label": "Schedule", "icon": "\U0001F4C5", "url": "#"},
-    {"key": "assignments", "label": "Assignments", "icon": "\U0001F4E4", "url": "#"},
+    {
+        "key": "assignments",
+        "label": "Assignments",
+        "icon": "\U0001F4E4",
+        "url": "/student/assignments/",
+    },
     {"key": "settings", "label": "Settings", "icon": "⚙️", "url": "/settings/"},
 ]
 
