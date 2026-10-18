@@ -107,4 +107,6 @@ urlpatterns = [
         views.AdminPublishedScheduleView.as_view(),
         name="admin_published_schedule",
     ),
+    # My Schedule — any role, read-only, locked entries only (#78, Week 10)
+    path("schedule/", views.MyPublishedScheduleView.as_view(), name="my_schedule"),
 ]

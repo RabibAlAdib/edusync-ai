@@ -90,6 +90,7 @@ FACULTY_NAV = [
         # own docstring.
         "url": "/agent/queue/",
     },
+    {"key": "schedule", "label": "My Schedule", "icon": "\U0001F4C5", "url": "/schedule/"},
     {"key": "settings", "label": "Settings", "icon": "⚙️", "url": "/settings/"},
 ]
 
@@ -98,7 +99,7 @@ STUDENT_NAV = [
     {"key": "courses", "label": "My Courses", "icon": "\U0001F4DA", "url": "/student/courses/"},
     {"key": "chatbot", "label": "AI Chatbot", "icon": "\U0001F4AC", "url": "/student/chat/"},
     {"key": "progress", "label": "Progress", "icon": "\U0001F4C8", "url": "#"},
-    {"key": "schedule", "label": "Schedule", "icon": "\U0001F4C5", "url": "#"},
+    {"key": "schedule", "label": "Schedule", "icon": "\U0001F4C5", "url": "/schedule/"},
     {
         "key": "assignments",
         "label": "Assignments",

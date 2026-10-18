@@ -508,3 +508,64 @@ class AdminPublishedScheduleViewTests(SolverTestBase):
             reverse("scheduler:admin_published_schedule"), {"exam_period": "No-Such-Period"}
         )
         self.assertRedirects(resp, reverse("scheduler:admin_published_schedule"))
+
+
+class MyPublishedScheduleViewTests(SolverTestBase):
+    """#78 (Week 10) — the role-scoped, read-only screen the
+    notifications.signals.schedule_published link actually points a
+    Faculty/Student recipient at (AdminPublishedScheduleView is
+    admin-only and would 403 them)."""
+
+    def setUp(self):
+        super().setUp()
+        self.student = User.objects.create_user(
+            username="stu1", password="pw", role="student", department=self.cse
+        )
+        self.other_student = User.objects.create_user(
+            username="stu2", password="pw", role="student", department=self.cse
+        )
+        Enrollment.objects.create(student=self.student, course=self.course_cse)
+        self._constraint(self.course_cse)
+        run_solver("Week9-Test", triggered_by=self.admin)
+        publish_exam_period("Week9-Test", published_by=self.admin)
+
+    def test_login_required(self):
+        resp = self.client.get(reverse("scheduler:my_schedule"))
+        self.assertEqual(resp.status_code, 302)
+
+    def test_faculty_sees_own_course_entry(self):
+        self.client.login(username="fac_cse", password="pw")
+        resp = self.client.get(reverse("scheduler:my_schedule"))
+        self.assertContains(resp, "CSE327")
+
+    def test_faculty_does_not_see_other_departments_entry(self):
+        self.client.login(username="fac_eee", password="pw")
+        resp = self.client.get(reverse("scheduler:my_schedule"))
+        self.assertNotContains(resp, "CSE327")
+
+    def test_enrolled_student_sees_entry(self):
+        self.client.login(username="stu1", password="pw")
+        resp = self.client.get(reverse("scheduler:my_schedule"))
+        self.assertContains(resp, "CSE327")
+
+    def test_unenrolled_student_does_not_see_entry(self):
+        self.client.login(username="stu2", password="pw")
+        resp = self.client.get(reverse("scheduler:my_schedule"))
+        self.assertNotContains(resp, "CSE327")
+
+    def test_admin_sees_every_locked_entry(self):
+        self.client.login(username="admin1", password="pw")
+        resp = self.client.get(reverse("scheduler:my_schedule"))
+        self.assertContains(resp, "CSE327")
+
+    def test_only_locked_entries_show_never_drafts(self):
+        c2 = Course.objects.create(
+            department=self.eee, owner=self.faculty_eee, title="Signals", code="EEE202"
+        )
+        self._constraint(c2)
+        run_solver("Week9-Test", triggered_by=self.admin)
+        # EEE202 is now a fresh draft (is_locked=False) — never published.
+        self.client.login(username="admin1", password="pw")
+        resp = self.client.get(reverse("scheduler:my_schedule"))
+        self.assertContains(resp, "CSE327")
+        self.assertNotContains(resp, "EEE202")

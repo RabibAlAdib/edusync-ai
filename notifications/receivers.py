@@ -21,7 +21,12 @@ from .models import Notification
 def _notify_schedule_published(sender, *, course, time_slot, **kwargs):
     from courses.models import Enrollment
 
-    link = "/scheduler-admin/published-schedule/"
+    # Not the Admin-only /scheduler-admin/published-schedule/ — the
+    # recipients here are a Faculty course owner and enrolled Students,
+    # neither of whom can reach that screen. scheduler:my_schedule is the
+    # read-only, role-scoped equivalent built in this same Week 10 pass
+    # specifically so this link actually resolves for its recipients.
+    link = "/schedule/"
     message = (
         f"The exam schedule for {course.code} has been published: "
         f"{time_slot.date} {time_slot.start_time}."

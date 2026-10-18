@@ -10,6 +10,7 @@ queued_for_solve queue #75's "Approve" action fills.
 from __future__ import annotations
 
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import models, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -595,3 +596,48 @@ class AdminPublishedScheduleView(RoleRequiredMixin, View):
         else:
             messages.info(request, f"Nothing to publish for {exam_period} — run the solver first.")
         return redirect("scheduler:admin_published_schedule")
+
+
+# ---------------------------------------------------------------------
+# My Schedule — any role (#78, Week 10)
+# ---------------------------------------------------------------------
+
+
+class MyPublishedScheduleView(LoginRequiredMixin, View):
+    """
+    The screen notifications.signals.schedule_published actually links
+    to (Week 10). Unlike AdminPublishedScheduleView, this is read-only,
+    shows only locked (is_locked=True) entries — a draft is a solver
+    proposal, not a schedule a student or faculty member should act on
+    yet — and is scoped to the signed-in user: an Admin sees every
+    locked entry, a Faculty member sees only their own courses', a
+    Student sees only their enrolled courses'.
+    """
+
+    template_name = "scheduler/my_schedule.html"
+
+    def get(self, request, *args, **kwargs):
+        from portal.views import NAV_BY_ROLE
+
+        qs = PublishedSchedule.objects.filter(is_locked=True).select_related(
+            "course", "room__floor__building", "time_slot"
+        )
+        if request.user.role == "faculty":
+            qs = qs.filter(course__owner=request.user)
+        elif request.user.role == "student":
+            from courses.models import Enrollment
+
+            qs = qs.filter(
+                course_id__in=Enrollment.objects.filter(student=request.user).values_list(
+                    "course_id", flat=True
+                )
+            )
+        # Admin sees every locked entry — no further filter.
+        entries = qs.order_by("time_slot__date", "time_slot__start_time")
+        ctx = {
+            "page_title": "My Schedule",
+            "active_nav": "schedule",
+            "nav_items": NAV_BY_ROLE.get(request.user.role, []),
+            "entries": entries,
+        }
+        return render(request, self.template_name, ctx)

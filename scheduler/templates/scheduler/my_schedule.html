@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h2>My Schedule</h2>
+
+{% if entries %}
+<div class="panel" style="padding:0; margin-top:1rem;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Course</th><th>Room</th><th>Date</th><th>Time</th></tr></thead>
+      <tbody>
+        {% for e in entries %}
+        <tr>
+          <td>{{ e.course.code }} — {{ e.course.title }}</td>
+          <td>{{ e.room }}</td>
+          <td>{{ e.time_slot.date }}</td>
+          <td>{{ e.time_slot.start_time }}–{{ e.time_slot.end_time }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel"><div class="empty-state">No published exam schedule yet for your courses.</div></div>
+{% endif %}
+{% endblock %}
