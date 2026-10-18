@@ -165,6 +165,20 @@ REST_FRAMEWORK = {
 # ------------------------------------------------------------------
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
+# A real cache backend (Week 11) — previously unset, so CELERY_CACHE_BACKEND
+# below silently fell back to Django's per-process LocMemCache, which
+# isn't shared across gunicorn/uWSGI workers and is useless for anything
+# that needs a single shared counter across requests, such as the chat/SSE
+# rate limiting in chat/throttling.py. Uses DB 1 — CELERY_BROKER_URL above
+# uses DB 0 — so cache keys and Celery's broker traffic never collide.
+CACHES = {
+    "default": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": os.environ.get("REDIS_CACHE_URL", REDIS_URL.rsplit("/", 1)[0] + "/1"),
+        "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient"},
+    }
+}
+
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = "django-db"
 CELERY_CACHE_BACKEND = "django-cache"
@@ -195,6 +209,15 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Week 11 security pass: these were never set, so Django's own defaults
+# (2.5 MB in-memory threshold, but no hard upload-size cap at all) applied
+# — meaning request.FILES had no real ceiling before accounts.validators'
+# per-field checks ever ran. 20 MB covers the largest real upload
+# (accounts.validators.MAX_UPLOAD_SIZE_BYTES = 15 MB) plus form overhead,
+# without being large enough to be a meaningful DoS vector on its own.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
 
 
 # ------------------------------------------------------------------

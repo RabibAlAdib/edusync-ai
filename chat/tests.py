@@ -35,6 +35,7 @@ from .intents import Intent, classify_intent
 from .models import Conversation, Message, SolutionFormat
 from .rag import MAX_RELEVANT_DISTANCE, RetrievedChunk, retrieve_relevant_chunks
 from .services import generate_reply, handle_rag, handle_structured_data
+from .views import SendMessageView
 
 
 def _vector(hot_index: int, dims: int = 1536) -> list[float]:
@@ -346,6 +347,94 @@ class ChatViewTests(ChatTestBase):
         self.client.force_login(self.student)
         resp = self.client.get(f"/student/chat/stream/{assistant_msg.pk}/")
         self.assertEqual(resp.status_code, 404)
+
+
+class RateLimitAndUploadValidationTests(ChatTestBase):
+    """Week 11 security pass: chat.throttling.RateLimitMixin (applied to
+    SendMessageView/StreamReplyView) and accounts.validators (applied to
+    Message.attachment/SolutionFormat.image). Clears the real shared cache
+    before/after — these hit config/settings/base.py's actual Redis-backed
+    CACHES["default"], not a per-test in-memory stand-in, so a stale
+    counter from an earlier test run must never leak in or out."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def tearDown(self):
+        from django.core.cache import cache
+
+        cache.clear()
+
+    def test_send_message_throttled_after_too_many_requests(self):
+        conversation = Conversation.objects.create(student=self.student, course=self.course)
+        self.client.force_login(self.student)
+        limit = SendMessageView.rate_limit_count
+        for _ in range(limit):
+            resp = self.client.post(f"/student/chat/{conversation.pk}/send/", {"content": "hi"})
+            self.assertEqual(resp.status_code, 302)
+        resp = self.client.post(
+            f"/student/chat/{conversation.pk}/send/", {"content": "one too many"}
+        )
+        self.assertEqual(resp.status_code, 429)
+
+    def test_rate_limit_is_scoped_per_user(self):
+        conversation = Conversation.objects.create(student=self.student, course=self.course)
+        other_conversation = Conversation.objects.create(
+            student=self.other_student, course=self.course
+        )
+        self.client.force_login(self.student)
+        limit = SendMessageView.rate_limit_count
+        for _ in range(limit):
+            self.client.post(f"/student/chat/{conversation.pk}/send/", {"content": "hi"})
+        # self.student is now throttled, but other_student has made zero
+        # requests of their own — a shared/global counter would wrongly
+        # throttle them too.
+        self.client.logout()
+        self.client.force_login(self.other_student)
+        resp = self.client.post(
+            f"/student/chat/{other_conversation.pk}/send/", {"content": "hello"}
+        )
+        self.assertEqual(resp.status_code, 302)
+
+    def test_oversized_attachment_rejected_by_model_validation(self):
+        from django.core.exceptions import ValidationError
+
+        oversized = SimpleUploadedFile(
+            "big.png", b"x" * (16 * 1024 * 1024), content_type="image/png"
+        )
+        conversation = Conversation.objects.create(student=self.student, course=self.course)
+        msg = Message(
+            conversation=conversation, sender=Message.Sender.STUDENT,
+            intent=Intent.HOMEWORK_EVAL, attachment=oversized,
+        )
+        with self.assertRaises(ValidationError):
+            msg.full_clean()
+
+    def test_wrong_extension_attachment_rejected_by_model_validation(self):
+        from django.core.exceptions import ValidationError
+
+        bad = SimpleUploadedFile("script.exe", b"not really an exe", content_type="application/octet-stream")
+        conversation = Conversation.objects.create(student=self.student, course=self.course)
+        msg = Message(
+            conversation=conversation, sender=Message.Sender.STUDENT,
+            intent=Intent.HOMEWORK_EVAL, attachment=bad,
+        )
+        with self.assertRaises(ValidationError):
+            msg.full_clean()
+
+    def test_well_formed_attachment_passes_validation(self):
+        img = Image.new("RGB", (4, 4), color="red")
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        upload = SimpleUploadedFile("hw.png", buf.getvalue(), content_type="image/png")
+        conversation = Conversation.objects.create(student=self.student, course=self.course)
+        msg = Message(
+            conversation=conversation, sender=Message.Sender.STUDENT,
+            intent=Intent.HOMEWORK_EVAL, attachment=upload,
+        )
+        msg.full_clean()  # must not raise
 
 
 class RagRetrievalTests(ChatTestBase):

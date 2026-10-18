@@ -21,6 +21,7 @@ from __future__ import annotations
 from django.conf import settings
 from django.db import models
 
+from accounts.validators import homework_attachment_validators, image_upload_validators
 from courses.models import Course
 
 from .intents import Intent
@@ -70,7 +71,12 @@ class Message(models.Model):
     # Homework/exam-paper image or PDF for the vision-evaluation path
     # (Chatbot Spec §5). Attached to the *student* row; the assistant's
     # reply explains what happened with it.
-    attachment = models.FileField(upload_to="chat_attachments/%Y/%m/", null=True, blank=True)
+    attachment = models.FileField(
+        upload_to="chat_attachments/%Y/%m/",
+        null=True,
+        blank=True,
+        validators=homework_attachment_validators,
+    )
 
     # Only meaningful on "assistant" rows — see the class docstring.
     is_complete = models.BooleanField(default=True)
@@ -123,7 +129,9 @@ class SolutionFormat(models.Model):
     note = models.TextField(
         blank=True, help_text="Faculty's explanation of the format shown in the image."
     )
-    image = models.ImageField(upload_to="solution_formats/%Y/%m/")
+    image = models.ImageField(
+        upload_to="solution_formats/%Y/%m/", validators=image_upload_validators
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

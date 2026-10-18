@@ -223,6 +223,13 @@ class AdminSecretsUploadView(RoleRequiredMixin, View):
         if not upload:
             messages.error(request, "Choose a .env file to upload first.")
             return redirect("portal:admin_secrets")
+        # A raw request.FILES upload, not a ModelForm field, so
+        # accounts.validators doesn't apply automatically — a real .env
+        # file is at most a few KB; reject anything wildly larger before
+        # ever calling .read() on it (Week 11 security pass).
+        if upload.size > 256 * 1024:
+            messages.error(request, "That file is too large to be a real .env file.")
+            return redirect("portal:admin_secrets")
 
         try:
             raw = upload.read().decode("utf-8")

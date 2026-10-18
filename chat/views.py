@@ -47,6 +47,7 @@ from .forms import SolutionFormatForm
 from .intents import classify_intent
 from .models import Conversation, Message
 from .services import generate_reply
+from .throttling import RateLimitMixin
 
 # Seconds between word-chunks — purely a demo pacing so the stream is
 # visibly incremental rather than instant; has no bearing on a real
@@ -128,8 +129,12 @@ class ConversationDetailView(RoleRequiredMixin, DetailView):
         return ctx
 
 
-class SendMessageView(RoleRequiredMixin, View):
+class SendMessageView(RateLimitMixin, RoleRequiredMixin, View):
     allowed_role = "student"
+    # Real work happens per message (intent classification, and once an
+    # LLM key is set, a real generation call) — cap it (Week 11).
+    rate_limit_count = 20
+    rate_limit_window_seconds = 60
 
     def post(self, request, pk):
         conversation = get_object_or_404(Conversation, pk=pk, student=request.user)
@@ -159,7 +164,7 @@ class SendMessageView(RoleRequiredMixin, View):
         return redirect("chat:conversation", pk=conversation.pk)
 
 
-class StreamReplyView(RoleRequiredMixin, View):
+class StreamReplyView(RateLimitMixin, RoleRequiredMixin, View):
     """
     GET-only SSE endpoint — see module docstring for the full sequence.
 
@@ -177,6 +182,10 @@ class StreamReplyView(RoleRequiredMixin, View):
     """
 
     allowed_role = "student"
+    # The real conversation flow opens one of these per pending reply —
+    # generous headroom over that, still a real cap (Week 11).
+    rate_limit_count = 40
+    rate_limit_window_seconds = 60
 
     def get(self, request, pk):
         assistant_message = get_object_or_404(

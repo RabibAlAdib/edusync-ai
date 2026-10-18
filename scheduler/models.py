@@ -47,6 +47,7 @@ from django.db import models
 from django.utils import timezone
 
 from accounts.models import Department
+from accounts.validators import dataset_upload_validators
 from courses.models import Course
 
 
@@ -220,7 +221,10 @@ class ExamConstraint(models.Model):
         default=False, help_text="True once the structured fields above were AI-parsed and Faculty-confirmed."
     )
     historical_dataset_file = models.FileField(
-        upload_to="scheduler/historical_datasets/%Y/%m/", null=True, blank=True
+        upload_to="scheduler/historical_datasets/%Y/%m/",
+        null=True,
+        blank=True,
+        validators=dataset_upload_validators,
     )
 
     status = models.CharField(max_length=30, choices=Status.choices, default=Status.PENDING_AGENT_REVIEW)
@@ -408,7 +412,10 @@ class HistoricalDataset(models.Model):
     exam_period = models.CharField(
         max_length=100, blank=True, help_text="Which exam period this dataset describes, if known."
     )
-    file = models.FileField(upload_to="scheduler/historical_datasets/admin/%Y/%m/")
+    file = models.FileField(
+        upload_to="scheduler/historical_datasets/admin/%Y/%m/",
+        validators=dataset_upload_validators,
+    )
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
