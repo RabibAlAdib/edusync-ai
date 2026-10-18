@@ -18,13 +18,14 @@ django-celery-results==2.5.1
 
 # --- Auth ---
 django-allauth==65.3.1
+PyJWT==2.15.1
 
 # --- Scheduling solver (Module 2) ---
-ortools==9.11.4210
+ortools==9.15.6755
 
 # --- LLM providers (llm/ app wraps provider swap — see Chatbot Spec §7) ---
 openai==1.58.1
-google-generativeai==0.8.3
+google-genai==2.31.0
 
 # --- Env / config ---
 python-dotenv==1.0.1
