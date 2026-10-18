@@ -82,6 +82,7 @@ from .models import (
     SolverRun,
     TimeSlot,
 )
+from .signals import schedule_published
 
 # Soft-constraint penalty weights. Relative size matters more than the
 # absolute numbers: a real clash (W_CLASH) must always outweigh any
@@ -488,7 +489,8 @@ def publish_exam_period(exam_period: str, *, published_by) -> int:
     were locked.
     """
     qs = PublishedSchedule.objects.filter(time_slot__exam_period=exam_period, is_locked=False)
-    count = qs.count()
+    entries = list(qs.select_related("course", "time_slot"))
+    count = len(entries)
     now = timezone.now()
     qs.update(is_locked=True, published_by=published_by, published_at=now)
     ExamConstraint.objects.filter(
@@ -502,4 +504,13 @@ def publish_exam_period(exam_period: str, *, published_by) -> int:
         target_id=exam_period,
         detail={"locked_count": count},
     )
+    # Fired only once this whole transaction actually commits (Week 10) —
+    # never inside it, so a notification can never point at a
+    # PublishedSchedule row that then failed to persist.
+    for entry in entries:
+        transaction.on_commit(
+            lambda course=entry.course, time_slot=entry.time_slot: schedule_published.send(
+                sender=None, course=course, time_slot=time_slot
+            )
+        )
     return count

@@ -10,7 +10,7 @@ queued_for_solve queue #75's "Approve" action fills.
 from __future__ import annotations
 
 from django.contrib import messages
-from django.db import models
+from django.db import models, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -43,6 +43,7 @@ from .models import (
     SolverRun,
     TimeSlot,
 )
+from .signals import constraint_returned
 from .solver import publish_exam_period, run_solver
 
 
@@ -446,6 +447,11 @@ class SchedulingAgentReturnView(SchedulingAgentRequiredMixin, View):
             constraint.reviewed_by = request.user
             constraint.reviewed_at = timezone.now()
             constraint.save(update_fields=["status", "agent_note", "reviewed_by", "reviewed_at"])
+            transaction.on_commit(
+                lambda constraint=constraint: constraint_returned.send(
+                    sender=None, constraint=constraint
+                )
+            )
             messages.success(request, f"{constraint.course.code} returned to Faculty for correction.")
         else:
             messages.error(request, "A note is required when returning a submission.")

@@ -19,6 +19,7 @@ urlpatterns = [
     path("faculty/chat/", include("chat.faculty_urls")),
     path("", include("evaluation.urls")),
     path("", include("scheduler.urls")),
+    path("", include("notifications.urls")),
     path("", include("portal.urls")),
 ]
 

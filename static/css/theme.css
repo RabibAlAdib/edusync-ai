@@ -416,3 +416,34 @@ table.data-table tr:last-child td { border-bottom: none; }
 .chat-input-form input[type="file"] { max-width: 180px; font-size: 0.8rem; }
 .typing-cursor::after { content: "\25AE"; animation: blink 1s step-start infinite; margin-left: 2px; }
 @keyframes blink { 50% { opacity: 0; } }
+
+/* Week 10 — notification bell */
+.notif-bell { position: relative; margin-right: 4px; }
+.notif-bell summary {
+  list-style: none; cursor: pointer; font-size: 1.1rem; position: relative;
+  padding: 4px; border-radius: 999px; user-select: none;
+}
+.notif-bell summary::-webkit-details-marker { display: none; }
+.notif-count {
+  position: absolute; top: -2px; right: -2px; background: #dc2626; color: #fff;
+  font-size: 0.6rem; line-height: 1; padding: 2px 5px; border-radius: 999px; font-weight: 600;
+}
+.notif-dropdown {
+  position: absolute; right: 0; top: 130%; width: 300px; background: #fff;
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  z-index: 20; padding: 8px 0;
+}
+.notif-list { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; }
+.notif-list li { border-bottom: 1px solid var(--zebra); }
+.notif-list li:last-child { border-bottom: none; }
+.notif-list li a {
+  display: block; padding: 10px 14px; font-size: 0.82rem; color: var(--navy-dark);
+  text-decoration: none; line-height: 1.4;
+}
+.notif-list li a:hover { background: var(--zebra); }
+.notif-list li.unread a { font-weight: 600; background: #eff6ff; }
+.notif-empty { padding: 14px; font-size: 0.82rem; color: var(--muted); margin: 0; }
+.notif-viewall {
+  display: block; text-align: center; padding: 8px; font-size: 0.78rem;
+  color: var(--navy); border-top: 1px solid var(--zebra); text-decoration: none;
+}

@@ -7,6 +7,7 @@ scores are estimates. Faculty approve or override.").
 from __future__ import annotations
 
 from django.contrib import messages
+from django.db import transaction
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.views.generic import DetailView, TemplateView
@@ -17,6 +18,7 @@ from portal.views import FACULTY_NAV, STUDENT_NAV
 
 from .forms import EvaluationReviewForm
 from .models import Evaluation
+from .signals import evaluation_reviewed
 
 
 class FacultyEvaluationListView(RoleRequiredMixin, TemplateView):
@@ -83,6 +85,11 @@ class FacultyEvaluationReviewView(RoleRequiredMixin, DetailView):
             evaluation.reviewed_by = request.user
             evaluation.reviewed_at = timezone.now()
             evaluation.save()
+            transaction.on_commit(
+                lambda evaluation=evaluation: evaluation_reviewed.send(
+                    sender=None, evaluation=evaluation
+                )
+            )
             messages.success(request, "Evaluation reviewed.")
             return redirect("evaluation:faculty_list")
         return self.render_to_response(self.get_context_data(form=form))

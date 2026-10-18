@@ -23,6 +23,27 @@
     <header class="topbar">
       <h1>{% block page_heading %}{{ page_title|default:"Dashboard" }}{% endblock %}</h1>
       <div class="user-chip">
+        {% if user.is_authenticated %}
+        <details class="notif-bell">
+          <summary aria-label="Notifications">
+            🔔{% if unread_notification_count %}<span class="notif-count">{{ unread_notification_count }}</span>{% endif %}
+          </summary>
+          <div class="notif-dropdown">
+            {% if recent_notifications %}
+              <ul class="notif-list">
+                {% for n in recent_notifications %}
+                  <li class="{% if not n.read %}unread{% endif %}">
+                    <a href="{{ n.link }}">{{ n.message }}</a>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}
+              <p class="notif-empty">No notifications yet.</p>
+            {% endif %}
+            <a class="notif-viewall" href="{% url 'notifications:list' %}">View all</a>
+          </div>
+        </details>
+        {% endif %}
         <div class="avatar">{{ user.username|slice:":1"|upper }}</div>
         <span>{{ user.get_username }}</span>
         <a href="{% url 'accounts:logout' %}">Log out</a>
