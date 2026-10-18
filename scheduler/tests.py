@@ -1,19 +1,25 @@
+import datetime
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from accounts.models import Department
-from courses.models import Course
+from accounts.models import AuditLog, Department
+from courses.models import Course, Enrollment
 
 from .models import (
     BlackoutPeriod,
     Building,
+    ConflictReport,
     ExamConstraint,
     Floor,
+    PublishedSchedule,
     Room,
     SchedulingAgentAssignment,
+    SolverRun,
     TimeSlot,
 )
+from .solver import publish_exam_period, run_solver
 
 User = get_user_model()
 
@@ -290,3 +296,215 @@ class SchedulingAgentQueueTests(SchedulerTestBase):
         self.constraint.refresh_from_db()
         self.assertEqual(self.constraint.status, ExamConstraint.Status.RETURNED_FOR_CORRECTION)
         self.assertEqual(self.constraint.agent_note, "Please recheck the room type.")
+
+
+class SolverTestBase(SchedulerTestBase):
+    """Adds a second room (different capacity) and a small time-slot
+    vocabulary of its own ('Week9-Test') so these tests never collide
+    with the real 158-room/other-exam-period data the campus seed and
+    other test classes create."""
+
+    def setUp(self):
+        super().setUp()
+        self.room_small = Room.objects.create(floor=self.floor, room_number="402", capacity=20)
+        self.slot1 = TimeSlot.objects.create(
+            exam_period="Week9-Test",
+            slot_index=1,
+            date=datetime.date(2026, 12, 1),
+            start_time="09:00",
+            end_time="11:00",
+        )
+        self.slot2 = TimeSlot.objects.create(
+            exam_period="Week9-Test",
+            slot_index=2,
+            date=datetime.date(2026, 12, 1),
+            start_time="13:00",
+            end_time="15:00",
+        )
+
+    def _constraint(self, course, *, submitted_by=None, min_capacity=10):
+        return ExamConstraint.objects.create(
+            course=course,
+            submitted_by=submitted_by or course.owner,
+            exam_period="Week9-Test",
+            min_capacity=min_capacity,
+            status=ExamConstraint.Status.QUEUED_FOR_SOLVE,
+        )
+
+
+class RunSolverHardConstraintTests(SolverTestBase):
+    """H1 (one event per room/slot), H2 (capacity), H3-soft (clash
+    flagged not dropped), H8 (a locked entry is never moved)."""
+
+    def test_two_courses_different_owners_both_scheduled_no_conflict(self):
+        c2 = Course.objects.create(
+            department=self.eee, owner=self.faculty_eee, title="Signals", code="EEE202"
+        )
+        self._constraint(self.course_cse)
+        self._constraint(c2)
+
+        run = run_solver("Week9-Test", triggered_by=self.admin)
+
+        self.assertEqual(run.status, SolverRun.Status.COMPLETED)
+        self.assertEqual(run.scheduled_count, 2)
+        self.assertEqual(run.unsolvable_count, 0)
+        self.assertEqual(
+            ExamConstraint.objects.filter(status=ExamConstraint.Status.SOLVED_PENDING_PUBLISH).count(), 2
+        )
+        self.assertEqual(PublishedSchedule.objects.filter(is_locked=False).count(), 2)
+
+    def test_capacity_too_large_for_any_room_is_unsolvable_not_a_crash(self):
+        self._constraint(self.course_cse, min_capacity=100_000)
+
+        run = run_solver("Week9-Test", triggered_by=self.admin)
+
+        self.assertEqual(run.scheduled_count, 0)
+        self.assertEqual(run.unsolvable_count, 1)
+        report = ConflictReport.objects.get(solver_run=run)
+        self.assertEqual(report.reason, "Unsolvable before the solver ran")
+        self.assertIsNone(report.course_b)
+        self.assertEqual(report.course_a, self.course_cse)
+
+    def test_same_owner_forced_into_one_slot_is_flagged_not_silently_dropped(self):
+        # Delete slot2 so there is exactly one slot — both of this
+        # faculty's courses MUST share it; H3 is soft so both still get
+        # scheduled, but the clash is reported.
+        self.slot2.delete()
+        c2 = Course.objects.create(
+            department=self.cse, owner=self.faculty_cse, title="Data Structures", code="CSE202"
+        )
+        self._constraint(self.course_cse)
+        self._constraint(c2)
+
+        run = run_solver("Week9-Test", triggered_by=self.admin)
+
+        self.assertEqual(run.scheduled_count, 2)
+        self.assertEqual(run.unsolvable_count, 0)
+        self.assertEqual(run.conflict_count, 1)
+        report = ConflictReport.objects.get(solver_run=run)
+        self.assertEqual(report.reason, "Same instructor/student at the same slot (H3)")
+        self.assertTrue(report.suggested_fix_text)
+        # H1 still holds: they must not have landed in the same room too.
+        rows = list(PublishedSchedule.objects.filter(time_slot=self.slot1))
+        self.assertEqual(len(rows), 2)
+        self.assertNotEqual(rows[0].room_id, rows[1].room_id)
+
+    def test_shared_enrolled_student_is_also_a_soft_clash(self):
+        self.slot2.delete()
+        c2 = Course.objects.create(
+            department=self.eee, owner=self.faculty_eee, title="Signals", code="EEE202"
+        )
+        student = User.objects.create_user(username="stu1", password="pw", role="student")
+        Enrollment.objects.create(student=student, course=self.course_cse)
+        Enrollment.objects.create(student=student, course=c2)
+        self._constraint(self.course_cse)
+        self._constraint(c2)
+
+        run = run_solver("Week9-Test", triggered_by=self.admin)
+
+        self.assertEqual(run.conflict_count, 1)
+        report = ConflictReport.objects.get(solver_run=run)
+        self.assertIn(report.course_a, [self.course_cse, c2])
+        self.assertIn(report.course_b, [self.course_cse, c2])
+
+    def test_locked_published_entry_is_never_moved_or_reused_by_a_resolve(self):
+        self._constraint(self.course_cse)
+        run_solver("Week9-Test", triggered_by=self.admin)
+        publish_exam_period("Week9-Test", published_by=self.admin)
+        locked = PublishedSchedule.objects.get(time_slot__exam_period="Week9-Test")
+        self.assertTrue(locked.is_locked)
+        locked_cell = (locked.room_id, locked.time_slot_id)
+
+        c2 = Course.objects.create(
+            department=self.eee, owner=self.faculty_eee, title="Signals", code="EEE202"
+        )
+        self._constraint(c2)
+        run2 = run_solver("Week9-Test", triggered_by=self.admin)
+
+        locked.refresh_from_db()
+        self.assertTrue(locked.is_locked)
+        self.assertEqual((locked.room_id, locked.time_slot_id), locked_cell)
+        new_draft = PublishedSchedule.objects.get(is_locked=False)
+        self.assertNotEqual((new_draft.room_id, new_draft.time_slot_id), locked_cell)
+        self.assertEqual(run2.scheduled_count, 1)
+
+    def test_resolve_queues_a_run_solver_audit_log_entry(self):
+        self._constraint(self.course_cse)
+        run = run_solver("Week9-Test", triggered_by=self.admin)
+        self.assertTrue(
+            AuditLog.objects.filter(action="scheduler.run_solver", target_id=str(run.pk)).exists()
+        )
+
+
+class AdminConflictSolverViewTests(SolverTestBase):
+    def test_non_admin_rejected(self):
+        self._constraint(self.course_cse)
+        self.client.login(username="fac_cse", password="pw")
+        resp = self.client.get(reverse("scheduler:admin_conflict_solver"))
+        self.assertEqual(resp.status_code, 403)
+
+    def test_admin_can_run_solver_from_the_view(self):
+        self._constraint(self.course_cse)
+        self.client.login(username="admin1", password="pw")
+        resp = self.client.post(
+            reverse("scheduler:admin_conflict_solver"), {"exam_period": "Week9-Test"}
+        )
+        self.assertRedirects(resp, reverse("scheduler:admin_conflict_solver"))
+        self.assertEqual(SolverRun.objects.filter(exam_period="Week9-Test").count(), 1)
+
+    def test_admin_can_resolve_a_conflict(self):
+        self.slot2.delete()
+        c2 = Course.objects.create(
+            department=self.cse, owner=self.faculty_cse, title="Data Structures", code="CSE202"
+        )
+        self._constraint(self.course_cse)
+        self._constraint(c2)
+        run_solver("Week9-Test", triggered_by=self.admin)
+        report = ConflictReport.objects.get()
+
+        self.client.login(username="admin1", password="pw")
+        resp = self.client.post(
+            reverse("scheduler:admin_conflict_resolve", args=[report.pk]),
+            {"resolution_action": "manual"},
+        )
+        self.assertRedirects(resp, reverse("scheduler:admin_conflict_solver"))
+        report.refresh_from_db()
+        self.assertTrue(report.resolved)
+        self.assertEqual(report.resolution_action, "manual")
+
+
+class AdminPublishedScheduleViewTests(SolverTestBase):
+    def test_non_admin_rejected(self):
+        self.client.login(username="fac_cse", password="pw")
+        resp = self.client.get(reverse("scheduler:admin_published_schedule"))
+        self.assertEqual(resp.status_code, 403)
+
+    def test_publish_locks_drafts_and_advances_constraint_status(self):
+        constraint = self._constraint(self.course_cse)
+        run_solver("Week9-Test", triggered_by=self.admin)
+        self.assertEqual(
+            PublishedSchedule.objects.get(source_constraint=constraint).is_locked, False
+        )
+
+        self.client.login(username="admin1", password="pw")
+        resp = self.client.post(
+            reverse("scheduler:admin_published_schedule"), {"exam_period": "Week9-Test"}
+        )
+        self.assertRedirects(resp, reverse("scheduler:admin_published_schedule"))
+
+        constraint.refresh_from_db()
+        self.assertEqual(constraint.status, ExamConstraint.Status.SCHEDULED)
+        entry = PublishedSchedule.objects.get(source_constraint=constraint)
+        self.assertTrue(entry.is_locked)
+        self.assertEqual(entry.published_by, self.admin)
+        self.assertIsNotNone(entry.published_at)
+        self.assertTrue(
+            AuditLog.objects.filter(action="scheduler.publish_exam_period").exists()
+        )
+
+    def test_publishing_with_nothing_to_publish_does_not_error(self):
+        self.client.login(username="admin1", password="pw")
+        resp = self.client.post(
+            reverse("scheduler:admin_published_schedule"), {"exam_period": "No-Such-Period"}
+        )
+        self.assertRedirects(resp, reverse("scheduler:admin_published_schedule"))

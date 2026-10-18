@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel" style="padding:20px;">
+  <h2 style="margin-top:0;">Run Solver</h2>
+  <p class="placeholder-note">
+    Picks every exam-period's queued_for_solve constraints and runs the real OR-Tools CP-SAT
+    solve (scheduler/solver.py) — never a guess, never written from the LLM's own memory
+    (Custom Instruction.md rules #1/#2). Re-running a period replaces its drafts; anything
+    already Published &amp; locked (H8) is left exactly where it is.
+  </p>
+  {% if queued_counts %}
+  <div class="table-wrap" style="margin-bottom:16px;">
+    <table class="data-table">
+      <thead><tr><th>Exam period</th><th>Constraints queued for solve</th></tr></thead>
+      <tbody>
+        {% for row in queued_counts %}
+        <tr><td>{{ row.exam_period }}</td><td>{{ row.count }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% if run_solver_form %}
+  <form method="post" class="filter-bar">
+    {% csrf_token %}
+    {{ run_solver_form.exam_period }}
+    <button type="submit" class="btn btn-teal">Run Solver</button>
+  </form>
+  {% else %}
+  <div class="empty-state">No exam period currently has constraints queued for solve.</div>
+  {% endif %}
+</div>
+
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div style="padding:20px 20px 0;"><h2 style="margin-top:0;">Recent Solver Runs</h2></div>
+  {% if runs %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Exam period</th><th>Status</th><th>Scheduled</th><th>Unsolvable</th>
+          <th>Conflicts</th><th>Triggered by</th><th>When</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+        <tr>
+          <td>{{ run.exam_period }}</td>
+          <td>
+            {% if run.status == "completed" %}<span class="badge badge-visible">Completed</span>
+            {% elif run.status == "failed" %}<span class="badge badge-failed">Failed</span>
+            {% else %}<span class="badge badge-pending">Running</span>{% endif %}
+          </td>
+          <td>{{ run.scheduled_count }}</td>
+          <td>{{ run.unsolvable_count }}</td>
+          <td>{{ run.conflict_count }}</td>
+          <td>{{ run.triggered_by|default:"—" }}</td>
+          <td>{{ run.triggered_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No solver runs yet.</div>
+  {% endif %}
+</div>
+
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div style="padding:20px 20px 0;"><h2 style="margin-top:0;">Open Conflicts</h2>
+    <p class="placeholder-note">Each card's suggestion is LLM-worded (or a plain fallback sentence
+    if no key is configured) — the solver already decided the facts; the LLM only explains them.</p>
+  </div>
+  {% if open_conflicts %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Courses</th><th>Reason</th><th>Suggestion</th><th>Resolve</th></tr></thead>
+      <tbody>
+        {% for c in open_conflicts %}
+        <tr>
+          <td>{{ c.course_a.code }}{% if c.course_b %} vs {{ c.course_b.code }}{% endif %}</td>
+          <td>{{ c.reason }}</td>
+          <td>{{ c.suggested_fix_text }}</td>
+          <td>
+            <form method="post" action="{% url 'scheduler:admin_conflict_resolve' c.pk %}" class="filter-bar">
+              {% csrf_token %}
+              <button type="submit" name="resolution_action" value="accepted" class="btn btn-outline">Accepted suggestion</button>
+              <button type="submit" name="resolution_action" value="manual" class="btn btn-outline">Resolved manually</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No open conflicts.</div>
+  {% endif %}
+</div>
+{% endblock %}

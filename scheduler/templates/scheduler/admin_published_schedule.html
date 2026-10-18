@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block content %}
+{% if periods %}
+  {% for period, bucket in periods %}
+  <div class="panel" style="padding:0; margin-bottom:16px;">
+    <div style="padding:20px 20px 0; display:flex; justify-content:space-between; align-items:center;">
+      <h2 style="margin-top:0;">{{ period }}</h2>
+      {% if bucket.has_draft %}
+      <form method="post" style="margin:0;">
+        {% csrf_token %}
+        <input type="hidden" name="exam_period" value="{{ period }}">
+        <button type="submit" class="btn btn-teal">Publish Final Exam Routine</button>
+      </form>
+      {% else %}
+      <span class="badge badge-visible">Fully published &amp; locked</span>
+      {% endif %}
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Course</th><th>Room</th><th>Date</th><th>Time</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for e in bucket.entries %}
+          <tr>
+            <td>{{ e.course.code }}</td>
+            <td>{{ e.room }}</td>
+            <td>{{ e.time_slot.date }}</td>
+            <td>{{ e.time_slot.start_time }}–{{ e.time_slot.end_time }}</td>
+            <td>
+              {% if e.is_locked %}<span class="badge badge-visible">Published &amp; locked</span>
+              {% else %}<span class="badge badge-pending">Draft — not yet published</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="empty-state">No exam placements yet — run the solver from Conflict Report &amp; Solver first.</div>
+{% endif %}
+{% endblock %}

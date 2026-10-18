@@ -2,20 +2,16 @@
 scheduler.views — Week 8 screens: Admin Buildings & Rooms (#71), Admin
 Scheduler Setup (#72), Admin Scheduling Agent assignment (#73), Faculty
 Exam & Routine Constraints Upload (#74), Scheduling Agent pre-check
-queue (#75).
-
-Per the module docstring in scheduler/models.py: this week is data
-model + constraint *intake* only. Nothing here runs the CP-SAT solver,
-writes a ConflictReport, or writes a PublishedSchedule row — those stay
-Week 9. "Approve" on the Agent queue only advances ExamConstraint.status
-to queued_for_solve; nothing consumes that queue yet.
+queue (#75) — plus Week 9's Admin Conflict Report & Solver (#76) and
+Admin Published Schedule (#77), which finally consume the
+queued_for_solve queue #75's "Approve" action fills.
 """
 
 from __future__ import annotations
 
 from django.contrib import messages
 from django.db import models
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views import View
@@ -25,24 +21,29 @@ from accounts.mixins import RoleRequiredMixin
 from courses.models import Course
 
 from .forms import (
+    AgentReturnForm,
     BlackoutPeriodForm,
     ExamConstraintForm,
     HistoricalDatasetUploadForm,
     RoomForm,
+    RunSolverForm,
     SchedulingAgentAssignmentForm,
-    AgentReturnForm,
     TimeSlotForm,
 )
 from .mixins import SchedulingAgentRequiredMixin
 from .models import (
     BlackoutPeriod,
     Building,
+    ConflictReport,
     ExamConstraint,
     HistoricalDataset,
+    PublishedSchedule,
     Room,
     SchedulingAgentAssignment,
+    SolverRun,
     TimeSlot,
 )
+from .solver import publish_exam_period, run_solver
 
 
 # ---------------------------------------------------------------------
@@ -449,3 +450,142 @@ class SchedulingAgentReturnView(SchedulingAgentRequiredMixin, View):
         else:
             messages.error(request, "A note is required when returning a submission.")
         return redirect("scheduler:agent_queue")
+
+
+# ---------------------------------------------------------------------
+# Admin — Conflict Report & Solver (#76, Week 9)
+# ---------------------------------------------------------------------
+
+
+class AdminConflictSolverView(RoleRequiredMixin, View):
+    """
+    One screen: pick an exam period that has at least one
+    queued_for_solve constraint and "Run Solver" it (scheduler.solver.
+    run_solver — see that module for exactly what's hard vs soft), then
+    review the most recent runs and any ConflictReport rows they left
+    unresolved. Resolving a conflict here is a record of what the Admin
+    did about it (accepted the suggestion / reassigned it by hand
+    elsewhere) — it does not itself move anything; a changed placement
+    only ever comes from running the solver again.
+    """
+
+    allowed_role = "admin"
+    template_name = "scheduler/admin_conflict_solver.html"
+
+    def _exam_period_choices(self):
+        periods = (
+            ExamConstraint.objects.filter(status=ExamConstraint.Status.QUEUED_FOR_SOLVE)
+            .values_list("exam_period", flat=True)
+            .distinct()
+            .order_by("exam_period")
+        )
+        return [(p, p) for p in periods]
+
+    def get(self, request, *args, **kwargs):
+        from portal.views import ADMIN_NAV
+
+        queued_counts = (
+            ExamConstraint.objects.filter(status=ExamConstraint.Status.QUEUED_FOR_SOLVE)
+            .values("exam_period")
+            .annotate(count=models.Count("id"))
+            .order_by("exam_period")
+        )
+        runs = SolverRun.objects.select_related("triggered_by").all()[:10]
+        open_conflicts = (
+            ConflictReport.objects.filter(resolved=False)
+            .select_related("course_a", "course_b", "solver_run")
+            .order_by("-created_at")
+        )
+        choices = self._exam_period_choices()
+        ctx = {
+            "page_title": "Conflict Report & Solver",
+            "active_nav": "conflicts",
+            "nav_items": ADMIN_NAV,
+            "queued_counts": queued_counts,
+            "runs": runs,
+            "open_conflicts": open_conflicts,
+            "run_solver_form": RunSolverForm(exam_period_choices=choices) if choices else None,
+        }
+        return render(request, self.template_name, ctx)
+
+    def post(self, request, *args, **kwargs):
+        choices = self._exam_period_choices()
+        form = RunSolverForm(request.POST, exam_period_choices=choices)
+        if form.is_valid():
+            run = run_solver(form.cleaned_data["exam_period"], triggered_by=request.user)
+            messages.success(
+                request,
+                f"Solver run complete for {run.exam_period}: {run.scheduled_count} scheduled, "
+                f"{run.unsolvable_count} unsolvable, {run.conflict_count} flagged conflict(s).",
+            )
+        else:
+            messages.error(request, "Pick a valid exam period — one with constraints queued for solve.")
+        return redirect("scheduler:admin_conflict_solver")
+
+
+class AdminConflictResolveView(RoleRequiredMixin, View):
+    allowed_role = "admin"
+
+    def post(self, request, pk, *args, **kwargs):
+        conflict = get_object_or_404(ConflictReport, pk=pk)
+        action = request.POST.get("resolution_action")
+        if action not in ("accepted", "manual"):
+            messages.error(request, "Choose how this conflict was resolved.")
+            return redirect("scheduler:admin_conflict_solver")
+        conflict.resolved = True
+        conflict.resolution_action = action
+        conflict.save(update_fields=["resolved", "resolution_action"])
+        messages.success(request, "Conflict marked resolved.")
+        return redirect("scheduler:admin_conflict_solver")
+
+
+# ---------------------------------------------------------------------
+# Admin — Published Schedule (#77, Week 9)
+# ---------------------------------------------------------------------
+
+
+class AdminPublishedScheduleView(RoleRequiredMixin, View):
+    """
+    Review every drafted (is_locked=False) and already-locked
+    (is_locked=True) placement, grouped by exam period, and "Publish
+    Final Exam Routine" one period at a time (scheduler.solver.
+    publish_exam_period) — the H8 moment: from here on, a re-solve of
+    that period can never move these rows.
+    """
+
+    allowed_role = "admin"
+    template_name = "scheduler/admin_published_schedule.html"
+
+    def get(self, request, *args, **kwargs):
+        from portal.views import ADMIN_NAV
+
+        entries = PublishedSchedule.objects.select_related(
+            "course", "room__floor__building", "time_slot"
+        ).order_by("time_slot__exam_period", "time_slot__date", "time_slot__start_time")
+        by_period: dict[str, dict] = {}
+        for e in entries:
+            period = e.time_slot.exam_period
+            bucket = by_period.setdefault(period, {"entries": [], "has_draft": False})
+            bucket["entries"].append(e)
+            if not e.is_locked:
+                bucket["has_draft"] = True
+        ctx = {
+            "page_title": "Published Schedule",
+            "active_nav": "published",
+            "nav_items": ADMIN_NAV,
+            "periods": sorted(by_period.items()),
+        }
+        return render(request, self.template_name, ctx)
+
+    def post(self, request, *args, **kwargs):
+        exam_period = request.POST.get("exam_period", "").strip()
+        if not exam_period:
+            messages.error(request, "No exam period given.")
+            return redirect("scheduler:admin_published_schedule")
+        count = publish_exam_period(exam_period, published_by=request.user)
+        if count:
+            noun = "entry" if count == 1 else "entries"
+            messages.success(request, f"Published and locked {count} exam {noun} for {exam_period}.")
+        else:
+            messages.info(request, f"Nothing to publish for {exam_period} — run the solver first.")
+        return redirect("scheduler:admin_published_schedule")

@@ -90,4 +90,21 @@ urlpatterns = [
         views.SchedulingAgentReturnView.as_view(),
         name="agent_return",
     ),
+    # Admin — Conflict Report & Solver (#76, Week 9)
+    path(
+        "scheduler-admin/conflicts/",
+        views.AdminConflictSolverView.as_view(),
+        name="admin_conflict_solver",
+    ),
+    path(
+        "scheduler-admin/conflicts/<int:pk>/resolve/",
+        views.AdminConflictResolveView.as_view(),
+        name="admin_conflict_resolve",
+    ),
+    # Admin — Published Schedule (#77, Week 9)
+    path(
+        "scheduler-admin/published-schedule/",
+        views.AdminPublishedScheduleView.as_view(),
+        name="admin_published_schedule",
+    ),
 ]

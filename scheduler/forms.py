@@ -204,3 +204,19 @@ class AgentReturnForm(forms.Form):
         label="Note to Faculty (required)",
         widget=forms.Textarea(attrs={"rows": 3}),
     )
+
+
+class RunSolverForm(forms.Form):
+    """
+    Admin — Conflict Report & Solver's "Run Solver" control (Week 9).
+    `exam_period` choices are built in the view from the distinct
+    exam periods that actually have a queued_for_solve constraint
+    waiting — never a free-text field, so a typo can't silently solve
+    for a period with nothing in it.
+    """
+
+    exam_period = forms.ChoiceField(label="Exam period")
+
+    def __init__(self, *args, exam_period_choices=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["exam_period"].choices = exam_period_choices

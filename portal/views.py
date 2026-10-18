@@ -31,8 +31,18 @@ ADMIN_NAV = [
         "icon": "\U0001F9EE",
         "url": "/scheduler-admin/scheduler-setup/",
     },
-    {"key": "conflicts", "label": "Conflict Report", "icon": "⚠️", "url": "#"},
-    {"key": "published", "label": "Published Schedule", "icon": "\U0001F4C5", "url": "#"},
+    {
+        "key": "conflicts",
+        "label": "Conflict Report",
+        "icon": "⚠️",
+        "url": "/scheduler-admin/conflicts/",
+    },
+    {
+        "key": "published",
+        "label": "Published Schedule",
+        "icon": "\U0001F4C5",
+        "url": "/scheduler-admin/published-schedule/",
+    },
     {"key": "secrets", "label": "Secrets", "icon": "\U0001F510", "url": "/admin-portal/secrets/"},
     {"key": "settings", "label": "Settings", "icon": "⚙️", "url": "/settings/"},
 ]
