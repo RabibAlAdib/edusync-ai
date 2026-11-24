@@ -1,5 +1,5 @@
 # EduSync AI — pinned production dependencies
-#
+# Keep these versions in sync with [project].dependencies in pyproject.toml.
 # Install: pip install -r requirements.txt
 
 # --- Core framework ---

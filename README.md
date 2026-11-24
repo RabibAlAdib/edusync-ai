@@ -98,15 +98,17 @@ configure these environment variables for the Production environment:
   comma-separated; the current Vercel deployment hostname is added
   automatically
 
-Vercel installs `requirements.txt`, runs `collectstatic`, and serves the
-collected static files from its CDN. Apply database migrations once against
-the production database before serving traffic; do not run migrations at
-module import or on every function start. `.vercelignore` excludes local
-datasets, uploads, and credentials; configure integrations through Vercel
-environment variables instead of committing credential files. Vercel's
-function filesystem is ephemeral, so user uploads need an external
-object-storage backend. Celery workers and beat must run on a separate worker
-service; Vercel serves the Django web function.
+Vercel installs the dependencies declared in `pyproject.toml` and runs
+`collectstatic`; the same pinned runtime dependencies are listed in
+`requirements.txt` for local installs. Vercel serves collected static files
+from its CDN. Apply database migrations once against the production database
+before serving traffic; do not run migrations at module import or on every
+function start. `.vercelignore` excludes local datasets, uploads, and
+credentials; configure integrations through Vercel environment variables
+instead of committing credential files. Vercel's function filesystem is
+ephemeral, so user uploads need an external object-storage backend. Celery
+workers and beat must run on a separate worker service; Vercel serves the
+Django web function.
 
 ## Settings
 
