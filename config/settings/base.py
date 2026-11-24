@@ -47,10 +47,6 @@ THIRD_PARTY_APPS = [
     "rest_framework",
     "django_celery_beat",
     "django_celery_results",
-    "allauth",
-    "allauth.account",
-    "allauth.socialaccount",
-    "allauth.socialaccount.providers.google",
 ]
 
 LOCAL_APPS = [
@@ -75,7 +71,6 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "allauth.account.middleware.AccountMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -146,13 +141,6 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # migration history exists is a painful Django database reset.
 AUTH_USER_MODEL = "accounts.User"
 
-AUTHENTICATION_BACKENDS = [
-    "django.contrib.auth.backends.ModelBackend",
-    "allauth.account.auth_backends.AuthenticationBackend",
-]
-
-SITE_ID = 1
-
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
@@ -187,7 +175,7 @@ REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
 # A real cache backend (Week 11) — previously unset, so CELERY_CACHE_BACKEND
 # below silently fell back to Django's per-process LocMemCache, which
-# isn't shared across gunicorn/uWSGI workers and is useless for anything
+# isn't shared across web workers and is useless for anything
 # that needs a single shared counter across requests, such as the chat/SSE
 # rate limiting in chat/throttling.py. Uses DB 1 — CELERY_BROKER_URL above
 # uses DB 0 — so cache keys and Celery's broker traffic never collide.
@@ -254,10 +242,6 @@ LLM_DEFAULT_PROVIDER = os.environ.get("LLM_DEFAULT_PROVIDER", "openai")
 # Google Drive integration (service account) — ingestion/ app
 # ------------------------------------------------------------------
 GOOGLE_SERVICE_ACCOUNT_JSON_PATH = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON_PATH", "")
-
-# Google OAuth client for django-allauth (Appendix C open item #1)
-GOOGLE_OAUTH_CLIENT_ID = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
-GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "")
 
 # ------------------------------------------------------------------
 # ingestion/ app — Drive sync pipeline (Week 4)

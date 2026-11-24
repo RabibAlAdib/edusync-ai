@@ -52,32 +52,15 @@ earlier ones, never the reverse.
 
 ## Local development
 
-1. Copy `.env.example` to `.env` and fill in real values (never commit `.env`).
-2. Build and start everything:
-   ```bash
-   docker compose up --build
-   ```
-   This starts PostgreSQL (with pgvector), Redis, the Django dev server
-   (`:8000`), a Celery worker, and Celery beat.
-3. Run migrations (once models exist) and create an admin user:
-   ```bash
-   docker compose exec app python manage.py migrate
-   docker compose exec app python manage.py createsuperuser
-   ```
-
-### Without Docker
+Install Python 3.12, PostgreSQL with the pgvector extension, and Redis. Copy
+`.env.example` to `.env` and fill in local connection details (never commit
+`.env`), then install dependencies and start Django:
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-# requires a local PostgreSQL (with pgvector) and Redis instance;
-# point POSTGRES_HOST / REDIS_URL in .env at them. On Debian/Ubuntu, the
-# pgvector extension itself is a separate OS package matching your
-# installed postgresql version, e.g.:
-#   sudo apt-get install postgresql-16-pgvector
-# (the docker-compose.yml path above doesn't need this — the
-# pgvector/pgvector:pg16 image already bakes the extension in.)
 python manage.py migrate
+python manage.py createsuperuser
 python manage.py import_university_course_dataset
 python manage.py runserver
 ```
@@ -99,9 +82,10 @@ student and faculty dashboards show their linked workbook records.
 ## Deploying to Vercel
 
 The project targets Python 3.12 (`.python-version`) and Vercel's Python runtime
-detects the Django entry point from `manage.py` and `config/wsgi.py`. Import the
-repository into Vercel and configure these environment variables for the
-Production environment:
+detects Django from `manage.py`. `pyproject.toml` explicitly selects
+`config.wsgi:application` so Vercel uses the production WSGI entrypoint rather
+than the also-configured ASGI app. Import the repository into Vercel and
+configure these environment variables for the Production environment:
 
 - `DJANGO_SETTINGS_MODULE=config.settings.prod`
 - `DJANGO_SECRET_KEY` — a newly generated production key
@@ -114,14 +98,15 @@ Production environment:
   comma-separated; the current Vercel deployment hostname is added
   automatically
 
-Vercel collects and serves Django static files from `STATIC_ROOT`. Apply
-database migrations once against the production database before serving
-traffic; do not run migrations at module import or on every function start.
-The deployment excludes the local workbook and service-account JSON file.
-Configure integrations through Vercel environment variables instead of
-committing credential files. Vercel's function filesystem is ephemeral, so
-user uploads need an external object-storage backend. Celery workers and beat
-must run on a separate worker service; Vercel serves the Django web function.
+Vercel installs `requirements.txt`, runs `collectstatic`, and serves the
+collected static files from its CDN. Apply database migrations once against
+the production database before serving traffic; do not run migrations at
+module import or on every function start. `.vercelignore` excludes local
+datasets, uploads, and credentials; configure integrations through Vercel
+environment variables instead of committing credential files. Vercel's
+function filesystem is ephemeral, so user uploads need an external
+object-storage backend. Celery workers and beat must run on a separate worker
+service; Vercel serves the Django web function.
 
 ## Settings
 

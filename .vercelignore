@@ -7,3 +7,7 @@ Dataset/
 edusync-ai.json
 media/
 *.sqlite3
+mock_drive_data/
+edusync-ai-with-git.zip
+**/__pycache__/
+*.pyc

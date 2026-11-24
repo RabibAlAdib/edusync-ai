@@ -5,13 +5,12 @@ Every call to the LLM/embedding/vision provider anywhere in the project
 goes through these three functions, never directly to an SDK. This is a
 stub (Week 2 of the Development Implementation Plan): signatures are
 final so ingestion/chat/evaluation can be written against them starting
-Week 3, but no real provider call is wired yet — that happens in Week 3
-when a real OPENAI_API_KEY / GOOGLE_GEMINI_API_KEY is available
-(Manual Research & Data Collection Guide, Section 7).
+Week 3, but no real provider call is wired yet. Provider SDKs are therefore
+not loaded by the production application.
 
 The provider is swappable by configuration alone (NFR-020): see
-config.settings.base.LLM_DEFAULT_PROVIDER. No app above this one ever
-imports openai/google.generativeai directly.
+config.settings.base.LLM_DEFAULT_PROVIDER. No app above this one imports a
+provider SDK directly.
 """
 
 from __future__ import annotations

@@ -1,9 +1,7 @@
 """
 Production settings.
 
-Used by Gunicorn in docker-compose.yml's "app" service when
-DJANGO_SETTINGS_MODULE=config.settings.prod, and is what a single-service
-PaaS deploy should point at.
+Used by the production WSGI entrypoint and single-service deployments.
 """
 
 from .base import *  # noqa: F401,F403

@@ -1,7 +1,7 @@
 """
 Local development settings.
 
-Used by manage.py by default and by the "app" service in docker-compose.yml.
+Used by manage.py by default.
 """
 
 from .base import *  # noqa: F401,F403

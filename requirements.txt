@@ -1,4 +1,4 @@
-# EduSync AI — pinned dependencies (Django-only stack; see Custom Instruction.md)
+# EduSync AI — pinned production dependencies
 #
 # Install: pip install -r requirements.txt
 
@@ -17,16 +17,8 @@ django-celery-beat==2.9.0
 django-celery-results==2.5.1
 django-redis==5.4.0
 
-# --- Auth ---
-django-allauth==65.3.1
-PyJWT==2.15.1
-
 # --- Scheduling solver (Module 2) ---
 ortools==9.15.6755
-
-# --- LLM providers (llm/ app wraps provider swap — see Chatbot Spec §7) ---
-openai==1.58.1
-google-genai==2.31.0
 
 # --- Env / config ---
 python-dotenv==1.0.1
@@ -40,6 +32,3 @@ pypdf==5.1.0
 
 # --- Encrypted secrets store (portal/ Admin "Secrets" screen) ---
 cryptography==44.0.0
-
-# --- Production server ---
-gunicorn==23.0.0

@@ -12,8 +12,7 @@ The Faculty "Sync Now" button (views.FacultySyncNowView) calls
 services.sync_course_folder() directly, not through this module — a
 user waiting on a page click wants the result in that same request, not
 a background job id to poll. Running it live still needs a worker and
-Redis, which (same as Week 1's docker-compose.yml) this sandbox can't
-start — see the progress tracker.
+Redis; Vercel only serves the web function, so run workers separately.
 """
 
 from __future__ import annotations

@@ -5,11 +5,8 @@ no manual admin-panel step needed. This is the "scheduled polling as the
 reliable fallback" half of the Proposal's Drive integration note; the
 "push notifications" half is ingestion.views.DriveWebhookView.
 
-Only observable with a running Celery worker + beat (Redis), which this
-sandbox can't start (same docker-compose/Docker Hub limitation noted in
-the progress tracker for Week 1) — this migration is applied and verified
-against the real local Postgres, but the schedule firing has not been
-watched end-to-end outside this environment.
+Only observable with a running Celery worker + beat (Redis), which a
+deployment must run separately from the Vercel web function.
 """
 
 from django.db import migrations

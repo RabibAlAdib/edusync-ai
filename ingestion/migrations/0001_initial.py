@@ -15,10 +15,8 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        # `CREATE EXTENSION IF NOT EXISTS vector;` — the docker-compose.yml
-        # pgvector/pgvector:pg16 image bakes this in; local (non-Docker) dev
-        # needs the postgresql-16-pgvector OS package installed first (see
-        # README). Must run before Chunk's VectorField column below.
+        # Ensure the PostgreSQL pgvector extension exists before creating
+        # Chunk's VectorField column below.
         VectorExtension(),
         migrations.CreateModel(
             name="DriveFolder",
