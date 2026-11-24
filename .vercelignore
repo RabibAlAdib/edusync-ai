@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+Dataset/
+edusync-ai.json
+media/
+*.sqlite3

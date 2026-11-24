@@ -13,8 +13,14 @@ __pycache__/
 
 # Env / secrets
 .env
+.env.*
+!.env.example
 *.env.local
 google-service-account.json
+edusync-ai.json
+
+# Local university source data may contain student and faculty records.
+Dataset/
 
 # Virtual env
 .venv/

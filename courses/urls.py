@@ -5,6 +5,7 @@ from . import views
 app_name = "courses"
 
 urlpatterns = [
+    path("catalog/", views.CourseCatalogListView.as_view(), name="catalog"),
     # Faculty — Courses (#9)
     path("faculty/courses/", views.FacultyCourseListView.as_view(), name="faculty_list"),
     path("faculty/courses/add/", views.FacultyCourseCreateView.as_view(), name="faculty_add"),

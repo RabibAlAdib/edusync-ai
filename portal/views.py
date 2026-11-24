@@ -1,12 +1,31 @@
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.views import View
 from django.views.generic import TemplateView
 
 from accounts.mixins import RoleRequiredMixin
 from accounts.models import AuditLog
+from courses.models import CourseCatalogEntry, CourseSchool
+from university_data.models import (
+    UniversityAcademicCalendarEvent,
+    UniversityClassSession,
+    UniversityDatasetNote,
+    UniversityDepartment,
+    UniversityFaculty,
+    UniversityOffering,
+    UniversityProgram,
+    UniversityProgramPlanEntry,
+    UniversityRoom,
+    UniversityScheduleTiming,
+    UniversitySection,
+    UniversityStudent,
+    UniversityStudentEnrollment,
+    UniversityElectivePoolEntry,
+)
 
 from .models import AppSecret
 from .secrets import SECRETS_ALLOWLIST, SecretsEncryptionNotConfiguredError, set_secret
@@ -19,6 +38,8 @@ from .secrets import SECRETS_ALLOWLIST, SecretsEncryptionNotConfiguredError, set
 ADMIN_NAV = [
     {"key": "dashboard", "label": "Dashboard", "icon": "\U0001F3E0", "url": "/admin-portal/"},
     {"key": "users", "label": "Users & Departments", "icon": "\U0001F465", "url": "/accounts/admin/users/"},
+    {"key": "catalog", "label": "University Course Catalog", "icon": "\U0001F4DA", "url": "/catalog/"},
+    {"key": "university_data", "label": "Manage University Data", "icon": "\U0001F5C3", "url": "/admin/university_data/"},
     {
         "key": "buildings",
         "label": "Buildings & Rooms",
@@ -50,6 +71,7 @@ ADMIN_NAV = [
 FACULTY_NAV = [
     {"key": "dashboard", "label": "Dashboard", "icon": "\U0001F3E0", "url": "/faculty/"},
     {"key": "courses", "label": "Courses", "icon": "\U0001F4DA", "url": "/faculty/courses/"},
+    {"key": "catalog", "label": "University Course Catalog", "icon": "\U0001F4DA", "url": "/catalog/"},
     {
         "key": "sources",
         "label": "Sources: Drive Training",
@@ -97,6 +119,7 @@ FACULTY_NAV = [
 STUDENT_NAV = [
     {"key": "dashboard", "label": "Dashboard", "icon": "\U0001F3E0", "url": "/student/"},
     {"key": "courses", "label": "My Courses", "icon": "\U0001F4DA", "url": "/student/courses/"},
+    {"key": "catalog", "label": "University Course Catalog", "icon": "\U0001F4DA", "url": "/catalog/"},
     {"key": "chatbot", "label": "AI Chatbot", "icon": "\U0001F4AC", "url": "/student/chat/"},
     {"key": "progress", "label": "Progress", "icon": "\U0001F4C8", "url": "#"},
     {"key": "schedule", "label": "Schedule", "icon": "\U0001F4C5", "url": "/schedule/"},
@@ -129,7 +152,45 @@ class AdminDashboardView(RoleRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx.update(page_title="Admin Dashboard", active_nav="dashboard", nav_items=ADMIN_NAV)
+        dataset_models = (
+            ("Course Info", CourseCatalogEntry),
+            ("Faculty Info", UniversityFaculty),
+            ("Room Info", UniversityRoom),
+            ("Schedule Timing", UniversityScheduleTiming),
+            ("Enrollment Info", UniversitySection),
+            ("Student Info", UniversityStudent),
+            ("Department Info", UniversityDepartment),
+            ("Program Info", UniversityProgram),
+            ("Offered Course Info", UniversityOffering),
+            ("Student Enrollment", UniversityStudentEnrollment),
+            ("Class Sessions", UniversityClassSession),
+            ("Academic Calendar", UniversityAcademicCalendarEvent),
+            ("Program Plan", UniversityProgramPlanEntry),
+            ("Elective Pools", UniversityElectivePoolEntry),
+            ("Notes", UniversityDatasetNote),
+        )
+        dataset_tables = [
+            {
+                "sheet": sheet,
+                "count": model.objects.count(),
+                "url": reverse(
+                    f"admin:{model._meta.app_label}_{model._meta.model_name}_changelist"
+                ),
+            }
+            for sheet, model in dataset_models
+        ]
+        ctx.update(
+            page_title="Admin Dashboard",
+            active_nav="dashboard",
+            nav_items=ADMIN_NAV,
+            total_users=get_user_model().objects.count(),
+            catalog_course_count=CourseCatalogEntry.objects.count(),
+            school_count=CourseSchool.objects.count(),
+            department_count=UniversityDepartment.objects.count(),
+            student_count=UniversityStudent.objects.count(),
+            faculty_count=UniversityFaculty.objects.count(),
+            dataset_tables=dataset_tables,
+        )
         return ctx
 
 
@@ -141,7 +202,18 @@ class FacultyDashboardView(RoleRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx.update(page_title="Faculty Dashboard", active_nav="dashboard", nav_items=FACULTY_NAV)
+        faculty_profile = (
+            UniversityFaculty.objects.filter(user=self.request.user)
+            .select_related("school", "department")
+            .prefetch_related("courses_assigned")
+            .first()
+        )
+        ctx.update(
+            page_title="Faculty Dashboard",
+            active_nav="dashboard",
+            nav_items=FACULTY_NAV,
+            faculty_profile=faculty_profile,
+        )
         return ctx
 
 
@@ -153,7 +225,18 @@ class StudentDashboardView(RoleRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx.update(page_title="Student Dashboard", active_nav="dashboard", nav_items=STUDENT_NAV)
+        student_profile = (
+            UniversityStudent.objects.filter(user=self.request.user)
+            .select_related("school", "department", "program", "advisor_faculty")
+            .prefetch_related("completed_courses")
+            .first()
+        )
+        ctx.update(
+            page_title="Student Dashboard",
+            active_nav="dashboard",
+            nav_items=STUDENT_NAV,
+            student_profile=student_profile,
+        )
         return ctx
 
 

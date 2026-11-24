@@ -2,6 +2,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from courses.models import CourseDepartment, CourseSchool
+
 from .models import Department
 
 User = get_user_model()
@@ -79,6 +81,11 @@ class AdminUsersAndDepartmentsTests(TestCase):
     def setUpTestData(cls):
         cls.cse = Department.objects.create(code="CSE", name="Computer Science & Engineering")
         cls.eee = Department.objects.create(code="EEE", name="Electrical & Electronic Engineering")
+        cls.school = CourseSchool.objects.create(title="SETS")
+        CourseDepartment.objects.create(school=cls.school, code="CSE")
+        CourseDepartment.objects.create(school=cls.school, code="EEE")
+        cls.social_school = CourseSchool.objects.create(title="SLASS")
+        CourseDepartment.objects.create(school=cls.social_school, code="ANT")
         cls.student = User.objects.create_user(
             username="student1", password="testpass123", role=User.Role.STUDENT, department=cls.cse
         )
@@ -121,6 +128,16 @@ class AdminUsersAndDepartmentsTests(TestCase):
         # assert against the escaped form the response actually contains.
         self.assertContains(resp, "Computer Science &amp; Engineering")
         self.assertContains(resp, "Electrical &amp; Electronic Engineering")
+
+    def test_catalog_schools_and_school_specific_departments_are_visible(self):
+        self.client.login(username="admin1", password="testpass123")
+        resp = self.client.get(reverse("accounts:admin_user_list"))
+
+        self.assertContains(resp, "University Catalog Schools &amp; Departments")
+        self.assertContains(resp, "2 schools · 3 school/department combinations")
+        self.assertContains(resp, "SETS")
+        self.assertContains(resp, "SLASS")
+        self.assertContains(resp, "ANT")
 
     def test_admin_can_create_a_user(self):
         self.client.login(username="admin1", password="testpass123")

@@ -13,6 +13,52 @@ from django.conf import settings
 from django.db import models
 
 
+class CourseSchool(models.Model):
+    """A school from the university course catalog dataset."""
+
+    title = models.CharField(max_length=50, unique=True)
+
+    class Meta:
+        ordering = ["title"]
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class CourseDepartment(models.Model):
+    """A dataset department, scoped to a school."""
+
+    school = models.ForeignKey(CourseSchool, on_delete=models.PROTECT, related_name="departments")
+    code = models.CharField(max_length=20)
+
+    class Meta:
+        ordering = ["school__title", "code"]
+        constraints = [
+            models.UniqueConstraint(fields=["school", "code"], name="unique_catalog_department_per_school")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.school.title} — {self.code}"
+
+
+class CourseCatalogEntry(models.Model):
+    """A course row from the university dataset, separate from faculty-owned courses."""
+
+    department = models.ForeignKey(CourseDepartment, on_delete=models.PROTECT, related_name="courses")
+    course_id = models.CharField(max_length=20, unique=True)
+    cooffered_with = models.TextField()
+    credit_hour = models.PositiveSmallIntegerField()
+    course_name = models.CharField(max_length=255)
+    prerequisite_course = models.CharField(max_length=255)
+    credit = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["department__school__title", "department__code", "course_id"]
+
+    def __str__(self) -> str:
+        return f"{self.course_id} — {self.course_name}"
+
+
 class Course(models.Model):
     department = models.ForeignKey(
         "accounts.Department", on_delete=models.PROTECT, related_name="courses"

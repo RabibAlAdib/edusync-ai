@@ -16,6 +16,9 @@ ALLOWED_HOSTS = [
     for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",")
     if h.strip()
 ]
+vercel_host = os.environ.get("VERCEL_URL", "").strip().rstrip("/")
+if vercel_host and vercel_host not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(vercel_host)
 
 if not SECRET_KEY:
     raise RuntimeError(
@@ -28,6 +31,10 @@ CSRF_TRUSTED_ORIGINS = [
     for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",")
     if o.strip()
 ]
+if vercel_host:
+    vercel_origin = f"https://{vercel_host}"
+    if vercel_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(vercel_origin)
 
 # Hardening (SRS Appendix — security NFRs). Relies on TLS being terminated
 # in front of Django (Nginx / PaaS load balancer) in deployment.

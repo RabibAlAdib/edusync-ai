@@ -72,7 +72,8 @@
 {% endif %}
 
 <div class="panel" style="margin-top:24px; max-width:640px;">
-  <h2>Departments</h2>
+  <h2>Account Departments</h2>
+  <p>These are departments assigned to user accounts. Catalog departments from the university dataset are listed separately below.</p>
   {% if departments %}
   <div class="table-wrap" style="margin-bottom:16px;">
     <table class="data-table">
@@ -104,5 +105,28 @@
     </div>
     <button type="submit" class="btn btn-teal" style="margin-top:22px;">Add Department</button>
   </form>
+</div>
+
+<div class="panel" style="margin-top:24px;">
+  <h2>University Catalog Schools &amp; Departments</h2>
+  <p>{{ catalog_schools|length }} schools · {{ catalog_department_count }} school/department combinations from the imported university catalog.</p>
+  {% if catalog_schools %}
+  <div class="catalog-school-grid">
+    {% for school in catalog_schools %}
+    <section class="catalog-school-card">
+      <h3>{{ school.title }}</h3>
+      <ul>
+        {% for department in school.departments.all %}
+        <li>{{ department.code }}</li>
+        {% empty %}
+        <li>No departments in this school.</li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state" style="padding:16px;">No university catalog schools have been imported.</div>
+  {% endif %}
 </div>
 {% endblock %}

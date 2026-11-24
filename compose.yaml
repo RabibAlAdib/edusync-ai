@@ -1,0 +1,9 @@
+services:
+  edusyncaiweek12final:
+    image: edusyncaiweek12final
+    build:
+      context: .
+      dockerfile: ./Dockerfile
+    ports:
+      - 8000:8000
+      - 3000:3000

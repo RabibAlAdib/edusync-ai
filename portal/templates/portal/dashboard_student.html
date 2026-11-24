@@ -2,18 +2,45 @@
 
 {% block content %}
 <div class="card-grid">
+  {% if student_profile %}
+  <div class="kpi-card"><div class="label">Completed Credits</div><div class="value">{{ student_profile.calculated_completed_credit }}</div></div>
+  <div class="kpi-card"><div class="label">Source Credit Total</div><div class="value">{{ student_profile.completed_credit }}</div></div>
+  <div class="kpi-card"><div class="label">CGPA</div><div class="value">{{ student_profile.cgpa|default:"—" }}</div></div>
+  <div class="kpi-card"><div class="label">Program</div><div class="value">{{ student_profile.program.program_code }}</div></div>
+  {% else %}
   <div class="kpi-card"><div class="label">Ask Chatbot</div><div class="value">&#128172;</div></div>
-  <div class="kpi-card"><div class="label">My Assignments</div><div class="value">—</div></div>
-  <div class="kpi-card"><div class="label">Exam Schedule</div><div class="value">—</div></div>
-  <div class="kpi-card"><div class="label">My Progress</div><div class="value">—</div></div>
+  {% endif %}
 </div>
 
+{% if student_profile %}
 <div class="panel">
-  <h2>Study Progress Overview</h2>
-  <p class="placeholder-note">
-    Chrome only (Week 2). These shortcut cards wire up to real
-    enrollment/course data in Week 5; the exam and progress widgets fill
-    in during Weeks 7 and 9 of the Development Implementation Plan.
-  </p>
+  <h2>Student Record</h2>
+  <p>{{ student_profile.name }} · {{ student_profile.school.title }} · {{ student_profile.department.name }}</p>
+  <p>{{ student_profile.program.name }} · {{ student_profile.current_term }} · Year {{ student_profile.year }}</p>
+  <h3>Completed Courses</h3>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Course</th><th>Title</th><th>Credit</th></tr></thead>
+      <tbody>
+        {% for course in student_profile.completed_courses.all|slice:":20" %}
+        <tr><td>{{ course.course_id }}</td><td>{{ course.course_name }}</td><td>{{ course.credit }}</td></tr>
+        {% empty %}
+        <tr><td colspan="3">No completed courses recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if student_profile.current_semester %}
+  <h3>Current Semester</h3>
+  <ul>{% for entry in student_profile.current_semester %}<li>{{ entry }}</li>{% endfor %}</ul>
+  {% endif %}
+</div>
+{% else %}
+<div class="panel"><p>No imported student profile is linked to this account.</p></div>
+{% endif %}
+
+<div class="page-actions">
+  <a class="btn btn-teal" href="{% url 'courses:student_my_courses' %}">My Courses</a>
+  <a class="btn btn-outline" href="{% url 'courses:catalog' %}">Browse Course Catalog</a>
 </div>
 {% endblock %}

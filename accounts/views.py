@@ -66,15 +66,19 @@ class AdminUserListView(RoleRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs):
         from portal.views import ADMIN_NAV
+        from courses.models import CourseDepartment, CourseSchool
 
         ctx = super().get_context_data(**kwargs)
         departments = Department.objects.annotate(user_count=models.Count("users")).order_by("name")
+        catalog_schools = CourseSchool.objects.prefetch_related("departments").all()
         ctx.update(
             page_title="Users & Departments",
             active_nav="users",
             nav_items=ADMIN_NAV,
             role_choices=User.Role.choices,
             departments=departments,
+            catalog_schools=catalog_schools,
+            catalog_department_count=CourseDepartment.objects.count(),
             department_form=DepartmentForm(),
             selected_role=self.request.GET.get("role", ""),
             selected_department=self.request.GET.get("department", ""),

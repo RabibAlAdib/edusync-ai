@@ -78,8 +78,50 @@ pip install -r requirements.txt
 # (the docker-compose.yml path above doesn't need this — the
 # pgvector/pgvector:pg16 image already bakes the extension in.)
 python manage.py migrate
+python manage.py import_university_course_dataset
 python manage.py runserver
 ```
+
+The course catalog import reads `Dataset/University_Dataset_FINAL - Course
+Info.csv` by default and can be safely rerun; pass `--file PATH` to import a
+different CSV with the same columns. After signing in, use **University
+Course Catalog** in the sidebar (or visit `/catalog/`) to search and browse
+all catalog records and their source fields.
+
+The multi-sheet university workbook can be imported with
+`python manage.py import_university_workbook --dry-run` to validate it first,
+then `python manage.py import_university_workbook` to load its sheets into
+separate database tables. Set `UNIVERSITY_DATASET_INITIAL_PASSWORD` in the
+local environment before importing if student or faculty accounts still need
+to be created. The admin dashboard links to editable tables for each sheet;
+student and faculty dashboards show their linked workbook records.
+
+## Deploying to Vercel
+
+The project targets Python 3.12 (`.python-version`) and Vercel's Python runtime
+detects the Django entry point from `manage.py` and `config/wsgi.py`. Import the
+repository into Vercel and configure these environment variables for the
+Production environment:
+
+- `DJANGO_SETTINGS_MODULE=config.settings.prod`
+- `DJANGO_SECRET_KEY` — a newly generated production key
+- `POSTGRES_DB_URL` — the PostgreSQL/Neon connection URL
+- `DJANGO_ALLOWED_HOSTS` — your Vercel hostname and any custom domains,
+  comma-separated
+- `REDIS_URL` — a reachable Redis service, required by the configured cache
+  and task broker
+- `CSRF_TRUSTED_ORIGINS` — custom-domain origins as `https://...`,
+  comma-separated; the current Vercel deployment hostname is added
+  automatically
+
+Vercel collects and serves Django static files from `STATIC_ROOT`. Apply
+database migrations once against the production database before serving
+traffic; do not run migrations at module import or on every function start.
+The deployment excludes the local workbook and service-account JSON file.
+Configure integrations through Vercel environment variables instead of
+committing credential files. Vercel's function filesystem is ephemeral, so
+user uploads need an external object-storage backend. Celery workers and beat
+must run on a separate worker service; Vercel serves the Django web function.
 
 ## Settings
 

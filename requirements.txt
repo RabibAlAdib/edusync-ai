@@ -3,7 +3,7 @@
 # Install: pip install -r requirements.txt
 
 # --- Core framework ---
-Django==5.2.8
+Django==5.2.19
 djangorestframework==3.15.2
 
 # --- Database ---
@@ -12,7 +12,7 @@ pgvector==0.3.6
 
 # --- Background jobs ---
 celery==5.4.0
-redis==5.2.1
+redis==6.1.0
 django-celery-beat==2.9.0
 django-celery-results==2.5.1
 django-redis==5.4.0
@@ -30,6 +30,7 @@ google-genai==2.31.0
 
 # --- Env / config ---
 python-dotenv==1.0.1
+openpyxl==3.1.5
 
 # --- Images (homework/solution-format image uploads) ---
 Pillow==11.0.0

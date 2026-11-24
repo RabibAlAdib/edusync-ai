@@ -2,18 +2,34 @@
 
 {% block content %}
 <div class="card-grid">
-  <div class="kpi-card"><div class="label">Total Users</div><div class="value">—</div></div>
-  <div class="kpi-card"><div class="label">Active Courses</div><div class="value">—</div></div>
-  <div class="kpi-card"><div class="label">Pending Scheduler Runs</div><div class="value">—</div></div>
-  <div class="kpi-card"><div class="label">Open Conflicts</div><div class="value">—</div></div>
+  <div class="kpi-card"><div class="label">Total Users</div><div class="value">{{ total_users }}</div></div>
+  <div class="kpi-card"><div class="label">Students</div><div class="value">{{ student_count }}</div></div>
+  <div class="kpi-card"><div class="label">Faculty</div><div class="value">{{ faculty_count }}</div></div>
+  <div class="kpi-card"><div class="label">Catalog Courses</div><div class="value">{{ catalog_course_count }}</div></div>
+  <div class="kpi-card"><div class="label">Schools</div><div class="value">{{ school_count }}</div></div>
+  <div class="kpi-card"><div class="label">Departments</div><div class="value">{{ department_count }}</div></div>
 </div>
 
 <div class="panel">
-  <h2>Recent Activity</h2>
-  <p class="placeholder-note">
-    This dashboard is scaffolded chrome only (Week 2 of the Development
-    Implementation Plan). KPI cards and the activity feed wire up to real
-    data from accounts, courses, and scheduler as those apps are built.
-  </p>
+  <h2>University Workbook Data</h2>
+  <p>Live database records for every workbook sheet. Open a table to browse, search, add, or edit its records.</p>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Workbook sheet</th><th>Database records</th><th>Manage</th></tr></thead>
+      <tbody>
+        {% for table in dataset_tables %}
+        <tr>
+          <td>{{ table.sheet }}</td>
+          <td>{{ table.count }}</td>
+          <td><a href="{{ table.url }}">View and edit</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-teal" href="{% url 'courses:catalog' %}">Browse course catalog</a>
+    <a class="btn btn-outline" href="/admin/university_data/">Open all university data tables</a>
+  </div>
 </div>
 {% endblock %}

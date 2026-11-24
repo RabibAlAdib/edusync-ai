@@ -1,4 +1,6 @@
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -6,10 +8,75 @@ from django.views import View
 from django.views.generic import CreateView, ListView, UpdateView
 
 from accounts.mixins import RoleRequiredMixin
-from portal.views import FACULTY_NAV, STUDENT_NAV
+from portal.views import FACULTY_NAV, NAV_BY_ROLE, STUDENT_NAV
 
 from .forms import CourseForm
-from .models import Course, Enrollment
+from .models import Course, CourseCatalogEntry, CourseDepartment, CourseSchool, Enrollment
+
+
+class CourseCatalogListView(LoginRequiredMixin, ListView):
+    """Searchable catalog of all university courses imported from the dataset."""
+
+    template_name = "courses/course_catalog.html"
+    context_object_name = "catalog_entries"
+    paginate_by = 50
+    login_url = "/accounts/login/"
+
+    def get_queryset(self):
+        queryset = CourseCatalogEntry.objects.select_related("department__school")
+        query = self.request.GET.get("q", "").strip()
+        if query:
+            queryset = queryset.filter(
+                Q(course_id__icontains=query)
+                | Q(course_name__icontains=query)
+                | Q(cooffered_with__icontains=query)
+                | Q(prerequisite_course__icontains=query)
+                | Q(department__code__icontains=query)
+                | Q(department__school__title__icontains=query)
+            )
+
+        school = self.request.GET.get("school", "").strip()
+        if school:
+            queryset = queryset.filter(department__school__title=school)
+
+        department = self.request.GET.get("department", "").strip()
+        if department:
+            if department.isdecimal():
+                queryset = queryset.filter(department_id=int(department))
+            else:
+                queryset = queryset.none()
+
+        return queryset
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        selected_school = self.request.GET.get("school", "").strip()
+        raw_department = self.request.GET.get("department", "").strip()
+        selected_department = raw_department if raw_department.isdecimal() else ""
+
+        departments = CourseDepartment.objects.select_related("school")
+        if selected_school:
+            departments = departments.filter(school__title=selected_school)
+
+        context.update(
+            page_title="University Course Catalog",
+            active_nav="catalog",
+            nav_items=NAV_BY_ROLE.get(self.request.user.role, []),
+            schools=CourseSchool.objects.all(),
+            departments=[
+                {
+                    "id": department.pk,
+                    "label": str(department),
+                    "selected": str(department.pk) == selected_department,
+                }
+                for department in departments
+            ],
+            search_query=self.request.GET.get("q", "").strip(),
+            selected_school=selected_school,
+            selected_department=selected_department,
+            result_count=self.object_list.count(),
+        )
+        return context
 
 
 # ---------------------------------------------------------------------

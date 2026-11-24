@@ -1,15 +1,115 @@
+import csv
 import datetime
+import tempfile
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
+from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from accounts.models import Department
 
-from .models import Course, Enrollment
+from .management.commands.import_university_course_dataset import (
+    CSV_COLUMNS,
+    Command as ImportCourseDatasetCommand,
+)
+from .models import (
+    Course,
+    CourseCatalogEntry,
+    CourseDepartment,
+    CourseSchool,
+    Enrollment,
+)
 
 User = get_user_model()
+
+
+class CourseDatasetCsvParserTests(SimpleTestCase):
+    def _write_csv(self, directory, rows, columns=CSV_COLUMNS):
+        path = Path(directory) / "course_info.csv"
+        with path.open("w", encoding="utf-8", newline="") as destination:
+            writer = csv.DictWriter(destination, fieldnames=columns)
+            writer.writeheader()
+            writer.writerows(rows)
+        return path
+
+    def _sample_row(self, **overrides):
+        row = {
+            "School_Title": "SETS",
+            "Course_Id": "CSE101",
+            "Cooffered_With": "CSE101, CSC101",
+            "Credit_Hour": "3",
+            "Course_Name": "Introduction to Computing",
+            "Prerequisite_Course": "None",
+            "Credit": "3",
+            "Dept_Code": "CSE",
+        }
+        row.update(overrides)
+        return row
+
+    def test_reads_all_csv_fields_and_converts_numeric_values(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._write_csv(directory, [self._sample_row()])
+            rows = ImportCourseDatasetCommand()._read_rows(path)
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["School_Title"], "SETS")
+        self.assertEqual(rows[0]["Course_Name"], "Introduction to Computing")
+        self.assertEqual(rows[0]["Cooffered_With"], "CSE101, CSC101")
+        self.assertEqual(rows[0]["Prerequisite_Course"], "None")
+        self.assertEqual(rows[0]["Credit_Hour"], 3)
+        self.assertEqual(rows[0]["Credit"], 3)
+
+    def test_rejects_duplicate_course_ids_before_import(self):
+        row = self._sample_row()
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._write_csv(directory, [row, row])
+            with self.assertRaisesMessage(CommandError, "duplicates Course_Id"):
+                ImportCourseDatasetCommand()._read_rows(path)
+
+
+class CourseCatalogViewTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        school = CourseSchool.objects.create(title="SETS")
+        department = CourseDepartment.objects.create(school=school, code="CSE")
+        CourseCatalogEntry.objects.create(
+            department=department,
+            course_id="CSE101",
+            cooffered_with="CSE101, CSC101",
+            credit_hour=3,
+            course_name="Introduction to Computing",
+            prerequisite_course="None",
+            credit=3,
+        )
+        cls.user = User.objects.create_user(username="catalog_student", password="pw", role="student")
+
+    def test_catalog_requires_login(self):
+        response = self.client.get(reverse("courses:catalog"))
+
+        self.assertRedirects(response, "/accounts/login/?next=/catalog/")
+
+    def test_catalog_renders_database_fields(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("courses:catalog"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Introduction to Computing")
+        self.assertContains(response, "CSE101, CSC101")
+        self.assertContains(response, "SETS")
+        self.assertContains(response, "CSE")
+        self.assertEqual(response.context["result_count"], 1)
+
+    def test_catalog_search_filters_database_results(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("courses:catalog"), {"q": "computing"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "CSE101")
+        self.assertEqual(response.context["result_count"], 1)
 
 
 class CourseModelTests(TestCase):

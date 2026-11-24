@@ -12,6 +12,7 @@ environment (see .env.example) — never hardcoded here.
 
 import os
 from pathlib import Path
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from dotenv import load_dotenv
 
@@ -55,6 +56,7 @@ THIRD_PARTY_APPS = [
 LOCAL_APPS = [
     "accounts",
     "courses",
+    "university_data",
     "llm",
     "ingestion",
     "chat",
@@ -104,16 +106,34 @@ ASGI_APPLICATION = "config.asgi.application"
 # ------------------------------------------------------------------
 # Database — PostgreSQL + pgvector (SRS Appendix B.1 / B.4)
 # ------------------------------------------------------------------
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("POSTGRES_DB", "edusync"),
-        "USER": os.environ.get("POSTGRES_USER", "edusync"),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
-        "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
-        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+database_url = os.environ.get("POSTGRES_DB_URL")
+if database_url:
+    parsed_url = urlsplit(database_url)
+    if parsed_url.scheme not in {"postgres", "postgresql"} or not parsed_url.hostname or not parsed_url.path:
+        raise ValueError("POSTGRES_DB_URL must be a valid PostgreSQL connection URL.")
+
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": unquote(parsed_url.path.lstrip("/")),
+            "USER": unquote(parsed_url.username or ""),
+            "PASSWORD": unquote(parsed_url.password or ""),
+            "HOST": parsed_url.hostname,
+            "PORT": str(parsed_url.port or 5432),
+            "OPTIONS": dict(parse_qsl(parsed_url.query)),
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ.get("POSTGRES_DB", "edusync"),
+            "USER": os.environ.get("POSTGRES_USER", "edusync"),
+            "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
+            "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
+            "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        }
+    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -203,11 +223,11 @@ USE_TZ = True
 # ------------------------------------------------------------------
 # Static & media files
 # ------------------------------------------------------------------
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
-MEDIA_URL = "media/"
+MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 # Week 11 security pass: these were never set, so Django's own defaults
