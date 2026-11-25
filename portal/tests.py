@@ -44,6 +44,9 @@ class RoleDashboardAccessTests(TestCase):
                 resp = self.client.get(url)
                 self.assertEqual(resp.status_code, 200)
                 self.assertContains(resp, self.users[role].username)
+                if role == "admin":
+                    self.assertEqual(resp.context["student_count"], 1)
+                    self.assertEqual(resp.context["faculty_count"], 1)
                 self.client.logout()
 
     def test_cross_role_access_is_forbidden(self):
@@ -57,7 +60,32 @@ class RoleDashboardAccessTests(TestCase):
                 self.client.force_login(self.users[role])
                 resp = self.client.get("/settings/")
                 self.assertEqual(resp.status_code, 200)
+                self.assertEqual(
+                    "Check database connection" in resp.content.decode(),
+                    role == "admin",
+                )
                 self.client.logout()
+
+    def test_admin_settings_show_live_account_and_profile_counts(self):
+        self.client.force_login(self.users["admin"])
+        first_response = self.client.get("/settings/")
+        self.assertEqual(first_response.context["database_counts"]["student_accounts"], 1)
+        self.assertEqual(first_response.context["database_counts"]["faculty_accounts"], 1)
+
+        User.objects.create_user(username="student2", password="pw", role="student")
+        refreshed_response = self.client.get("/settings/")
+        self.assertEqual(refreshed_response.context["database_counts"]["student_accounts"], 2)
+
+    def test_admin_can_check_database_connection(self):
+        self.client.force_login(self.users["admin"])
+        response = self.client.post("/settings/database-check/", follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Database connection succeeded")
+
+    def test_only_admin_can_check_database_connection(self):
+        self.client.force_login(self.users["student"])
+        response = self.client.post("/settings/database-check/")
+        self.assertEqual(response.status_code, 403)
 
     def test_root_redirects_authenticated_user_to_their_dashboard(self):
         self.client.force_login(self.users["faculty"])

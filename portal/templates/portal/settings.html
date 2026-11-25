@@ -17,4 +17,33 @@
     schedule slips, per the Development Implementation Plan.
   </p>
 </div>
+
+{% if user.is_admin_role %}
+<div class="panel">
+  <h2>Database</h2>
+  <p>Check the configured database with a read-only query. Counts below are fetched from the live database each time this page loads.</p>
+  <form method="post" action="{% url 'portal:database_check' %}">
+    {% csrf_token %}
+    <button class="btn btn-teal" type="submit">Check database connection</button>
+  </form>
+
+  {% if database_counts_error %}
+    <p class="placeholder-note">Could not load database counts. Run the connection check and confirm the database migrations are applied.</p>
+  {% elif database_counts %}
+    <h3>Login accounts</h3>
+    <div class="card-grid">
+      <div class="kpi-card"><div class="label">Total accounts</div><div class="value">{{ database_counts.total_users }}</div></div>
+      <div class="kpi-card"><div class="label">Student accounts</div><div class="value">{{ database_counts.student_accounts }}</div></div>
+      <div class="kpi-card"><div class="label">Faculty accounts</div><div class="value">{{ database_counts.faculty_accounts }}</div></div>
+      <div class="kpi-card"><div class="label">Admin accounts</div><div class="value">{{ database_counts.admin_accounts }}</div></div>
+    </div>
+
+    <h3>University profile records</h3>
+    <div class="card-grid">
+      <div class="kpi-card"><div class="label">Student profiles</div><div class="value">{{ database_counts.student_profiles }}</div></div>
+      <div class="kpi-card"><div class="label">Faculty profiles</div><div class="value">{{ database_counts.faculty_profiles }}</div></div>
+    </div>
+  {% endif %}
+</div>
+{% endif %}
 {% endblock %}

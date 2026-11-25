@@ -1,7 +1,11 @@
+import logging
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import DatabaseError, connection
+from django.db.models import Count, Q
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.views import View
@@ -29,6 +33,8 @@ from university_data.models import (
 
 from .models import AppSecret
 from .secrets import SECRETS_ALLOWLIST, SecretsEncryptionNotConfiguredError, set_secret
+
+logger = logging.getLogger(__name__)
 
 # Sidebar nav per role, keyed off the Appendix "UI Screen -> Django Route"
 # table in the Development Implementation Plan. Screens not yet built
@@ -135,6 +141,19 @@ STUDENT_NAV = [
 NAV_BY_ROLE = {"admin": ADMIN_NAV, "faculty": FACULTY_NAV, "student": STUDENT_NAV}
 
 
+def _admin_database_counts():
+    user_model = get_user_model()
+    counts = user_model.objects.aggregate(
+        total_users=Count("pk"),
+        admin_accounts=Count("pk", filter=Q(role=user_model.Role.ADMIN)),
+        faculty_accounts=Count("pk", filter=Q(role=user_model.Role.FACULTY)),
+        student_accounts=Count("pk", filter=Q(role=user_model.Role.STUDENT)),
+    )
+    counts["student_profiles"] = UniversityStudent.objects.count()
+    counts["faculty_profiles"] = UniversityFaculty.objects.count()
+    return counts
+
+
 class RootRedirectView(View):
     """"/" sends an authenticated user to their role dashboard, else login."""
 
@@ -152,6 +171,7 @@ class AdminDashboardView(RoleRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
+        account_counts = _admin_database_counts()
         dataset_models = (
             ("Course Info", CourseCatalogEntry),
             ("Faculty Info", UniversityFaculty),
@@ -183,12 +203,12 @@ class AdminDashboardView(RoleRequiredMixin, TemplateView):
             page_title="Admin Dashboard",
             active_nav="dashboard",
             nav_items=ADMIN_NAV,
-            total_users=get_user_model().objects.count(),
+            total_users=account_counts["total_users"],
             catalog_course_count=CourseCatalogEntry.objects.count(),
             school_count=CourseSchool.objects.count(),
             department_count=UniversityDepartment.objects.count(),
-            student_count=UniversityStudent.objects.count(),
-            faculty_count=UniversityFaculty.objects.count(),
+            student_count=account_counts["student_accounts"],
+            faculty_count=account_counts["faculty_accounts"],
             dataset_tables=dataset_tables,
         )
         return ctx
@@ -253,7 +273,45 @@ class SettingsView(LoginRequiredMixin, TemplateView):
         ctx = super().get_context_data(**kwargs)
         nav_items = NAV_BY_ROLE.get(self.request.user.role, [])
         ctx.update(page_title="Settings", active_nav="settings", nav_items=nav_items)
+        if self.request.user.is_admin_role:
+            try:
+                ctx["database_counts"] = _admin_database_counts()
+            except DatabaseError:
+                logger.exception("Unable to load admin database counts")
+                ctx["database_counts_error"] = True
         return ctx
+
+
+class AdminDatabaseCheckView(RoleRequiredMixin, View):
+    """Run a read-only query against the configured database for admins."""
+
+    allowed_role = "admin"
+
+    def post(self, request):
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+                cursor.fetchone()
+        except DatabaseError:
+            logger.exception("Admin database connectivity check failed")
+            messages.error(
+                request,
+                "Database check failed. Verify the production database URL and database availability.",
+            )
+        else:
+            host = connection.settings_dict.get("HOST") or "local"
+            is_neon = "neon.tech" in host.lower()
+            if is_neon:
+                database_type = "Neon PostgreSQL"
+            elif connection.vendor == "postgresql":
+                database_type = "PostgreSQL"
+            else:
+                database_type = connection.vendor
+            messages.success(
+                request,
+                f"Database connection succeeded: {database_type} at {host}.",
+            )
+        return redirect("portal:settings")
 
 
 class AdminSecretsView(RoleRequiredMixin, TemplateView):
