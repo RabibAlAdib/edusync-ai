@@ -19,6 +19,8 @@ from dotenv import load_dotenv
 # config/settings/base.py -> config/settings -> config -> repo root
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
+# `vercel env pull` writes `.env.local`; load it before local `.env` defaults.
+load_dotenv(BASE_DIR / ".env.local")
 load_dotenv(BASE_DIR / ".env")
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")

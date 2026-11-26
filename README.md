@@ -71,13 +71,41 @@ different CSV with the same columns. After signing in, use **University
 Course Catalog** in the sidebar (or visit `/catalog/`) to search and browse
 all catalog records and their source fields.
 
-The multi-sheet university workbook can be imported with
-`python manage.py import_university_workbook --dry-run` to validate it first,
-then `python manage.py import_university_workbook` to load its sheets into
-separate database tables. Set `UNIVERSITY_DATASET_INITIAL_PASSWORD` in the
-local environment before importing if student or faculty accounts still need
-to be created. The admin dashboard links to editable tables for each sheet;
-student and faculty dashboards show their linked workbook records.
+The full dataset is also provided as individual CSV exports. To load every
+sheet from those CSV files into Neon, pull the Production environment
+variables locally first:
+
+```powershell
+vercel env pull .env.local --environment=production
+```
+
+`manage.py` loads `.env.local` before choosing the settings module. Confirm
+that it contains `DJANGO_SETTINGS_MODULE=config.settings.prod`,
+`DJANGO_SECRET_KEY`, and `POSTGRES_DB_URL`. Then validate the dataset, apply
+the existing schema migrations, and import:
+
+```powershell
+python manage.py import_university_workbook --csv-dir Dataset --dry-run
+python manage.py migrate
+python manage.py import_university_workbook --csv-dir Dataset
+```
+
+The CSV importer checks every sheet's columns and relationships, and verifies
+that the two Course Info CSV exports are identical before importing that sheet
+once. It updates existing workbook records and creates missing student and
+faculty accounts. Set `UNIVERSITY_DATASET_INITIAL_PASSWORD` securely in the
+environment before importing if new accounts need to be created; existing
+account passwords are not changed. Every newly created account receives this
+same initial password, so use a shared password only for demo data and rotate
+it before real users access the site. `migrate` applies existing database
+schema migrations; importing CSV records does not require creating a new migration.
+`.env.local` is gitignored. Do not add the private source datasets to Git or
+the Vercel bundle.
+
+The admin dashboard links to editable tables for each sheet. Student and
+faculty accounts created by the importer use their dataset IDs as usernames,
+and their dashboards fetch the matching university profile and related
+records from the database.
 
 ## Deploying to Vercel
 

@@ -1,16 +1,15 @@
+import csv
 import ast
 import os
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time
 from decimal import Decimal
-from itertools import repeat
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.core.management.base import BaseCommand, CommandError
-from django.db import connections, transaction
+from django.db import transaction
 from openpyxl import load_workbook
 
 from accounts.models import Department
@@ -156,6 +155,13 @@ SHEET_COLUMNS = {
     "Elective Pools": ("Pool", "Course_Id"),
 }
 
+CSV_SHEET_FILES = {
+    sheet_name: f"Untitled spreadsheet - {sheet_name}.csv"
+    for sheet_name in SHEET_COLUMNS
+}
+NOTES_CSV_FILE = "Untitled spreadsheet - Notes.csv"
+DUPLICATE_COURSE_CSV_FILE = "University_Dataset_FINAL - Course Info.csv"
+
 SHEET_MODELS = (
     ("Course Info", CourseCatalogEntry),
     ("Faculty Info", UniversityFaculty),
@@ -264,14 +270,20 @@ def _upsert(model, objects, unique_fields, update_fields, batch_size=1000):
 
 
 class Command(BaseCommand):
-    help = "Import all sheets from the university workbook and create student/faculty accounts."
+    help = "Import the university workbook or its CSV exports and create student/faculty accounts."
 
     def add_arguments(self, parser):
-        parser.add_argument(
+        source = parser.add_mutually_exclusive_group()
+        source.add_argument(
             "--file",
             type=Path,
             default=Path(settings.BASE_DIR) / "Dataset" / "University_Dataset_FINAL.xlsx",
             help="Workbook to import.",
+        )
+        source.add_argument(
+            "--csv-dir",
+            type=Path,
+            help="Directory containing all exported university sheet CSV files.",
         )
         parser.add_argument(
             "--initial-password",
@@ -285,11 +297,17 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        workbook_path = options["file"]
-        rows = self._read_workbook(workbook_path)
+        if options["csv_dir"]:
+            source = options["csv_dir"]
+            rows = self._read_csv_exports(source)
+        else:
+            source = options["file"]
+            rows = self._read_workbook(source)
         self._validate_workbook(rows)
         if options["dry_run"]:
-            self.stdout.write(self.style.SUCCESS("Workbook validation passed; no database rows were changed."))
+            self.stdout.write(
+                self.style.SUCCESS(f"Dataset validation passed for {source}; no database rows were changed.")
+            )
             for sheet_name, data_rows in rows.items():
                 self.stdout.write(f"  {sheet_name}: {len(data_rows)} rows")
             return
@@ -327,21 +345,10 @@ class Command(BaseCommand):
                 "Set UNIVERSITY_DATASET_INITIAL_PASSWORD or pass --initial-password to create accounts."
             )
         if new_users:
-            self.stdout.write(f"Securely hashing passwords for {len(new_users)} new accounts.")
-            connections.close_all()
-            password_hashes = []
-            batch_size = 250
-            with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as executor:
-                for start in range(0, len(new_users), batch_size):
-                    count = min(batch_size, len(new_users) - start)
-                    password_hashes.extend(
-                        executor.map(make_password, repeat(initial_password, count))
-                    )
-                    self.stdout.write(
-                        f"Hashed passwords for {len(password_hashes)} of {len(new_users)} accounts."
-                    )
-        else:
-            password_hashes = []
+            self.stdout.write(
+                f"Hashing the shared initial password once for {len(new_users)} new accounts."
+            )
+            encoded_password = make_password(initial_password)
 
         with transaction.atomic():
             self._import_schools(rows)
@@ -358,9 +365,7 @@ class Command(BaseCommand):
             }
 
             users = []
-            for (username, role, name, email, department_code), encoded_password in zip(
-                new_users, password_hashes
-            ):
+            for username, role, name, email, department_code in new_users:
                 user = User(
                     username=username,
                     first_name=name,
@@ -372,6 +377,31 @@ class Command(BaseCommand):
                 users.append(user)
             if users:
                 User.objects.bulk_create(users, batch_size=500)
+
+            existing_user_updates = []
+            for username, role, name, email, department_code in desired_users:
+                user = existing_users.get(username)
+                if user is None:
+                    continue
+                changed = False
+                if user.first_name != name:
+                    user.first_name = name
+                    changed = True
+                if role == User.Role.FACULTY and user.email != email:
+                    user.email = email
+                    changed = True
+                department = account_department_map[department_code]
+                if user.department_id != department.pk:
+                    user.department = department
+                    changed = True
+                if changed:
+                    existing_user_updates.append(user)
+            if existing_user_updates:
+                User.objects.bulk_update(
+                    existing_user_updates,
+                    ["first_name", "email", "department"],
+                    batch_size=500,
+                )
 
             user_map = {
                 user.username: user
@@ -403,6 +433,73 @@ class Command(BaseCommand):
             f"  Accounts: {User.objects.filter(role=User.Role.STUDENT).count()} students, "
             f"{User.objects.filter(role=User.Role.FACULTY).count()} faculty"
         )
+        self.stdout.write(f"  Existing accounts updated: {len(existing_user_updates)}")
+
+    def _read_csv_sheet(self, path, sheet_name, expected_headers):
+        if not path.is_file():
+            raise CommandError(f"CSV file not found for {sheet_name!r}: {path}")
+        with path.open(encoding="utf-8-sig", newline="") as source:
+            reader = csv.DictReader(source)
+            headers = tuple(reader.fieldnames or ())
+            if headers != expected_headers:
+                raise CommandError(
+                    f"Unexpected columns in CSV sheet {sheet_name!r}: {headers!r}"
+                )
+
+            rows = []
+            for row_number, raw_row in enumerate(reader, start=2):
+                if None in raw_row:
+                    raise CommandError(f"CSV sheet {sheet_name!r}, row {row_number} has extra values.")
+                row = {
+                    field: value.strip() if value is not None and value.strip() else None
+                    for field, value in raw_row.items()
+                }
+                if any(value is not None for value in row.values()):
+                    rows.append((row_number, row))
+        return rows
+
+    def _read_csv_exports(self, directory):
+        if not directory.is_dir():
+            raise CommandError(f"CSV export directory not found: {directory}")
+
+        result = {
+            sheet_name: self._read_csv_sheet(
+                directory / CSV_SHEET_FILES[sheet_name],
+                sheet_name,
+                expected_headers,
+            )
+            for sheet_name, expected_headers in SHEET_COLUMNS.items()
+        }
+
+        duplicate_course_rows = self._read_csv_sheet(
+            directory / DUPLICATE_COURSE_CSV_FILE,
+            "Course Info duplicate",
+            SHEET_COLUMNS["Course Info"],
+        )
+        course_headers = SHEET_COLUMNS["Course Info"]
+
+        def course_row_key(row):
+            return tuple(row[field] or "" for field in course_headers)
+
+        if sorted(course_row_key(row) for _, row in duplicate_course_rows) != sorted(
+            course_row_key(row) for _, row in result["Course Info"]
+        ):
+            raise CommandError("The two Course Info CSV exports do not contain the same rows.")
+
+        notes_path = directory / NOTES_CSV_FILE
+        if not notes_path.is_file():
+            raise CommandError(f"CSV file not found for 'Notes': {notes_path}")
+        notes = []
+        with notes_path.open(encoding="utf-8-sig", newline="") as source:
+            for row_number, values in enumerate(csv.reader(source), start=1):
+                if len(values) > 2 and any(value.strip() for value in values[2:]):
+                    raise CommandError(f"CSV sheet 'Notes', row {row_number} has extra values.")
+                label = values[0].strip() if values and values[0].strip() else None
+                value = values[1].strip() if len(values) > 1 and values[1].strip() else None
+                if label is not None or value is not None:
+                    notes.append((row_number, {"Label": label, "Value": value}))
+        result["Notes"] = notes
+        return result
 
     def _read_workbook(self, path):
         if not path.is_file():
