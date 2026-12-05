@@ -1,4 +1,6 @@
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.shortcuts import redirect
 
 from .models import SchedulingAgentAssignment
 
@@ -19,3 +21,13 @@ class SchedulingAgentRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):
         return user.is_authenticated and SchedulingAgentAssignment.objects.filter(
             agent=user, active=True
         ).exists()
+
+    def handle_no_permission(self):
+        user = self.request.user
+        if user.is_authenticated and user.role == "faculty":
+            messages.info(
+                self.request,
+                "The Scheduling Agent Queue is available only to faculty assigned as a scheduling agent.",
+            )
+            return redirect("portal:faculty_dashboard")
+        return super().handle_no_permission()

@@ -9,9 +9,9 @@
     {% csrf_token %}
 
     <div class="form-field">
-      <label for="{{ form.course.id_for_label }}">Course</label>
-      {{ form.course }}
-      {% if form.course.errors %}<div class="form-errors">{{ form.course.errors }}</div>{% endif %}
+      <label for="{{ form.course_selection.id_for_label }}">Course</label>
+      {{ form.course_selection }}
+      {% if form.course_selection.errors %}<div class="form-errors">{{ form.course_selection.errors }}</div>{% endif %}
     </div>
 
     <div class="form-field">
@@ -21,8 +21,16 @@
     </div>
 
     <div class="form-field">
-      <label for="{{ form.preferred_dates_text.id_for_label }}">Preferred date(s)</label>
+      <label for="preferred-date-input">Preferred date(s)</label>
       {{ form.preferred_dates_text }}
+      <div id="preferred-date-picker">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input type="date" id="preferred-date-input" aria-label="Choose a preferred date">
+          <button type="button" class="btn btn-outline" id="add-preferred-date">Add date</button>
+        </div>
+        <ul id="preferred-date-list" aria-live="polite"></ul>
+      </div>
+      {% if form.preferred_dates_text.errors %}<div class="form-errors">{{ form.preferred_dates_text.errors }}</div>{% endif %}
       <small style="color:var(--muted);">{{ form.preferred_dates_text.help_text }}</small>
     </div>
 
@@ -61,4 +69,46 @@
     <a href="{% url 'scheduler:faculty_constraint_list' %}" class="btn btn-outline">Cancel</a>
   </form>
 </div>
+<script>
+  (function () {
+    var hidden = document.getElementById("id_preferred_dates_text");
+    var dateInput = document.getElementById("preferred-date-input");
+    var list = document.getElementById("preferred-date-list");
+    var selected = hidden.value ? hidden.value.split(",").map(function (value) {
+      return value.trim();
+    }).filter(Boolean) : [];
+
+    function renderDates() {
+      list.replaceChildren();
+      selected.forEach(function (value) {
+        var item = document.createElement("li");
+        var label = document.createTextNode(value + " ");
+        var remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn btn-outline";
+        remove.textContent = "Remove";
+        remove.setAttribute("aria-label", "Remove " + value);
+        remove.addEventListener("click", function () {
+          selected = selected.filter(function (date) { return date !== value; });
+          renderDates();
+        });
+        item.appendChild(label);
+        item.appendChild(remove);
+        list.appendChild(item);
+      });
+      hidden.value = selected.join(", ");
+    }
+
+    document.getElementById("add-preferred-date").addEventListener("click", function () {
+      if (dateInput.value && selected.indexOf(dateInput.value) === -1) {
+        selected.push(dateInput.value);
+        selected.sort();
+        dateInput.value = "";
+        renderDates();
+      }
+    });
+
+    renderDates();
+  }());
+</script>
 {% endblock %}

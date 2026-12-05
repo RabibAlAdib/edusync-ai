@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel">
+  <p class="placeholder-note" style="margin:0;">
+    Each request below was already run through the conflict checker. Approving runs the checker again on fresh
+    data, then the independent validator re-checks rooms, capacity, students and the teacher. If anything
+    fails, nothing is booked.
+  </p>
+</div>
+
+{% for r in pending %}
+<div class="panel" style="margin-top:12px;">
+  <div style="display:flex; justify-content:space-between; gap:16px; align-items:flex-start;">
+    <div>
+      <h3 style="margin:0 0 4px;">{{ r.course_id }} — {{ r.course_name }}</h3>
+      <div style="color:var(--muted); font-size:0.9rem;">
+        {{ r.get_exam_type_display }} · sections: {{ r.sections_label }} · {{ r.student_count }} students ·
+        asked by {{ r.requested_by }} · window {{ r.window_start }} to {{ r.window_end }}
+      </div>
+      <div style="margin-top:8px;">Checker: {{ r.checker_note }}</div>
+    </div>
+    {% if r.suggestion %}
+    <form method="post" action="{% url 'scheduler:agent_exam_approve' r.pk %}" style="flex-shrink:0; min-width:260px;">
+      {% csrf_token %}
+      <select name="option" style="width:100%; margin-bottom:8px;">
+        {% for o in r.suggestion %}
+        <option value="{{ forloop.counter0 }}">{{ o.date }} {{ o.slot }}: {% for room in o.rooms %}{{ room.room_no }}{% if not forloop.last %}, {% endif %}{% endfor %}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-teal" style="width:100%;">Validate and book</button>
+    </form>
+    {% endif %}
+  </div>
+  <form method="post" action="{% url 'scheduler:agent_exam_return' r.pk %}" style="margin-top:12px; display:flex; gap:8px; align-items:flex-start;">
+    {% csrf_token %}
+    <div class="form-field" style="flex:1; margin-bottom:0;">{{ return_form.note }}</div>
+    <button type="submit" class="btn btn-outline">Return to faculty</button>
+  </form>
+</div>
+{% empty %}
+<div class="panel" style="margin-top:12px;"><div class="empty-state">No exam room request is waiting for you.</div></div>
+{% endfor %}
+
+{% if decided %}
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div style="padding:20px 20px 0;"><h2 style="margin-top:0;">Recently decided</h2></div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Course</th><th>Slot</th><th>Status</th><th>By</th></tr></thead>
+      <tbody>
+        {% for r in decided %}
+        <tr>
+          <td>{{ r.course_id }}</td><td>{{ r.slot_text }}</td>
+          <td>{{ r.get_status_display }}</td><td>{{ r.reviewed_by|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -45,6 +45,46 @@ class Conversation(models.Model):
         return f"{self.student} / {self.course.code} (#{self.pk})"
 
 
+class FacultyMessageThread(models.Model):
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="faculty_message_threads",
+        limit_choices_to={"role": "student"},
+    )
+    faculty = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="student_message_threads",
+        limit_choices_to={"role": "faculty"},
+    )
+    subject = models.CharField(max_length=200)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self) -> str:
+        return f"{self.subject} — {self.student} to {self.faculty}"
+
+
+class FacultyMessageEntry(models.Model):
+    thread = models.ForeignKey(
+        FacultyMessageThread, on_delete=models.CASCADE, related_name="messages"
+    )
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    content = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.sender}: {self.content[:40]!r}"
+
+
 class Message(models.Model):
     class Sender(models.TextChoices):
         STUDENT = "student", "Student"

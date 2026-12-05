@@ -47,4 +47,50 @@
   <div class="empty-state">No courses yet. <a href="{% url 'courses:faculty_add' %}">Add your first course</a>.</div>
 </div>
 {% endif %}
+
+{% if assigned_catalog_courses %}
+<div class="panel">
+  <h2>University-assigned courses</h2>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Code</th><th>Course</th><th>Department</th></tr></thead>
+      <tbody>
+        {% for course in assigned_catalog_courses %}
+        <tr>
+          <td>{{ course.course_id }}</td>
+          <td>{{ course.course_name }}</td>
+          <td>{{ course.department.code }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="panel">
+  <h2>Assigned sections and enrollment</h2>
+  {% if assigned_sections %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Course</th><th>Term</th><th>Section</th><th>Type</th><th>Enrolled</th><th>Room</th><th></th></tr></thead>
+      <tbody>
+        {% for section in assigned_sections %}
+        <tr>
+          <td>{{ section.course.course_id }} — {{ section.course.course_name }}</td>
+          <td>{{ section.offered_course.term }}</td>
+          <td>{{ section.section_no }}</td>
+          <td>{{ section.course_type }}</td>
+          <td>{{ section.assigned_students.count }}</td>
+          <td>{{ section.room.room_no }}</td>
+          <td><a class="btn btn-outline" href="{% url 'courses:faculty_section_detail' section.pk %}">View roster</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No imported section enrollments are linked to your faculty record.</p>
+  {% endif %}
+</div>
 {% endblock %}

@@ -22,7 +22,7 @@
         <tbody>
           {% for e in bucket.entries %}
           <tr>
-            <td>{{ e.course.code }}</td>
+            <td>{{ e.course_code }}</td>
             <td>{{ e.room }}</td>
             <td>{{ e.time_slot.date }}</td>
             <td>{{ e.time_slot.start_time }}–{{ e.time_slot.end_time }}</td>

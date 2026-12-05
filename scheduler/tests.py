@@ -5,7 +5,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from accounts.models import AuditLog, Department
-from courses.models import Course, Enrollment
+from courses.models import Course, CourseCatalogEntry, CourseDepartment, CourseSchool, Enrollment
+from university_data.models import FacultyCourseAssignment, UniversityDepartment, UniversityFaculty
 
 from .models import (
     BlackoutPeriod,
@@ -15,6 +16,7 @@ from .models import (
     Floor,
     PublishedSchedule,
     Room,
+    RoomRequest,
     SchedulingAgentAssignment,
     SolverRun,
     TimeSlot,
@@ -205,12 +207,19 @@ class FacultyConstraintTests(SchedulerTestBase):
         self.assertContains(resp, "CSE327")
         self.assertNotContains(resp, "EEE201")
 
+    def test_malformed_course_query_parameter_does_not_break_the_form(self):
+        self.client.login(username="fac_cse", password="pw")
+        response = self.client.get(
+            reverse("scheduler:faculty_constraint_create"), {"course": "not-a-course-id"}
+        )
+        self.assertEqual(response.status_code, 200)
+
     def test_faculty_can_submit_a_constraint(self):
         self.client.login(username="fac_cse", password="pw")
         resp = self.client.post(
             reverse("scheduler:faculty_constraint_create"),
             {
-                "course": self.course_cse.pk,
+                "course_selection": str(self.course_cse.pk),
                 "exam_period": "2026-Fall-Finals",
                 "preferred_dates_text": "2026-12-08, 2026-12-10",
                 "min_capacity": 60,
@@ -224,12 +233,65 @@ class FacultyConstraintTests(SchedulerTestBase):
         self.assertEqual(constraint.preferred_dates, ["2026-12-08", "2026-12-10"])
         self.assertEqual(constraint.status, ExamConstraint.Status.PENDING_AGENT_REVIEW)
 
+    def test_imported_assigned_catalog_course_can_be_selected(self):
+        school = CourseSchool.objects.create(title="Test School")
+        catalog_department = CourseDepartment.objects.create(school=school, code="CSE")
+        catalog_course = CourseCatalogEntry.objects.create(
+            department=catalog_department,
+            course_id="CSE303",
+            cooffered_with="",
+            credit_hour=3,
+            course_name="Database Management",
+            prerequisite_course="",
+            credit=3,
+        )
+        dataset_department = UniversityDepartment.objects.create(
+            code="CSE", name="Computer Science", school=school
+        )
+        profile = UniversityFaculty.objects.create(
+            faculty_id="F54348",
+            user=self.faculty_cse,
+            school=school,
+            name="Faculty Member",
+            designation="Lecturer",
+            room_no="OFC-1",
+            email="faculty@example.test",
+            department=dataset_department,
+            origin="test",
+        )
+        FacultyCourseAssignment.objects.create(faculty=profile, course=catalog_course, position=1)
+        self.client.login(username="fac_cse", password="pw")
+        response = self.client.get(reverse("scheduler:faculty_constraint_create"))
+        self.assertContains(response, "CSE303")
+        self.assertContains(response, 'value="catalog:CSE303"')
+        response = self.client.post(
+            reverse("scheduler:faculty_constraint_create"),
+            {
+                "course_selection": "catalog:CSE303",
+                "exam_period": "2026-Fall-Finals",
+                "preferred_dates_text": "2026-12-08",
+                "min_capacity": 45,
+                "required_room_type": "",
+                "free_text_notes": "",
+            },
+        )
+        self.assertRedirects(response, reverse("scheduler:faculty_constraint_list"))
+        constraint = ExamConstraint.objects.get(submitted_by=self.faculty_cse)
+        self.assertIsNone(constraint.course)
+        self.assertEqual(constraint.catalog_course, catalog_course)
+
+    def test_preferred_dates_are_chosen_with_a_date_input(self):
+        self.client.login(username="fac_cse", password="pw")
+        response = self.client.get(reverse("scheduler:faculty_constraint_create"))
+        self.assertContains(response, 'type="date" id="preferred-date-input"')
+        self.assertContains(response, 'type="hidden" name="preferred_dates_text"')
+
     def test_faculty_cannot_submit_a_constraint_for_another_faculty_members_course(self):
         self.client.login(username="fac_cse", password="pw")
         resp = self.client.post(
             reverse("scheduler:faculty_constraint_create"),
             {
-                "course": self.course_eee.pk,
+                "course_selection": str(self.course_eee.pk),
                 "exam_period": "2026-Fall-Finals",
                 "preferred_dates_text": "",
                 "min_capacity": 60,
@@ -254,7 +316,7 @@ class SchedulingAgentQueueTests(SchedulerTestBase):
     def test_faculty_without_an_assignment_is_rejected(self):
         self.client.login(username="fac_eee", password="pw")
         resp = self.client.get(reverse("scheduler:agent_queue"))
-        self.assertEqual(resp.status_code, 403)
+        self.assertRedirects(resp, reverse("portal:faculty_dashboard"))
 
     def test_assigned_agent_sees_scoped_submission(self):
         SchedulingAgentAssignment.objects.create(
@@ -271,6 +333,16 @@ class SchedulingAgentQueueTests(SchedulerTestBase):
         self.client.login(username="fac_eee", password="pw")
         resp = self.client.get(reverse("scheduler:agent_queue"))
         self.assertNotContains(resp, "CSE327")
+
+    def test_agent_cannot_approve_an_out_of_scope_submission(self):
+        SchedulingAgentAssignment.objects.create(
+            agent=self.faculty_eee, department=self.eee, assigned_by=self.admin
+        )
+        self.client.login(username="fac_eee", password="pw")
+        response = self.client.post(reverse("scheduler:agent_approve", args=[self.constraint.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.constraint.refresh_from_db()
+        self.assertEqual(self.constraint.status, ExamConstraint.Status.PENDING_AGENT_REVIEW)
 
     def test_agent_can_approve(self):
         SchedulingAgentAssignment.objects.create(
@@ -296,6 +368,52 @@ class SchedulingAgentQueueTests(SchedulerTestBase):
         self.constraint.refresh_from_db()
         self.assertEqual(self.constraint.status, ExamConstraint.Status.RETURNED_FOR_CORRECTION)
         self.assertEqual(self.constraint.agent_note, "Please recheck the room type.")
+
+
+class FacultyRoomRequestTests(SchedulerTestBase):
+    def test_faculty_can_submit_a_matching_room_request_with_date_picker(self):
+        lab = Room.objects.create(
+            floor=self.floor,
+            room_number="LAB1",
+            capacity=30,
+            room_type=Room.RoomType.COMPUTER_LAB,
+        )
+        self.client.login(username="fac_cse", password="pw")
+        response = self.client.get(reverse("scheduler:faculty_room_request_create"))
+        self.assertContains(response, 'type="date"')
+        response = self.client.post(
+            reverse("scheduler:faculty_room_request_create"),
+            {
+                "course_selection": str(self.course_cse.pk),
+                "request_type": RoomRequest.RequestType.LAB_ROOM,
+                "room": lab.pk,
+                "requested_date": "2099-12-01",
+                "start_time": "13:00",
+                "end_time": "14:00",
+                "notes": "Make-up lab session",
+            },
+        )
+        self.assertRedirects(response, reverse("scheduler:faculty_room_request_list"))
+        room_request = RoomRequest.objects.get()
+        self.assertEqual(room_request.faculty, self.faculty_cse)
+        self.assertEqual(room_request.room, lab)
+
+    def test_room_request_rejects_room_type_mismatch(self):
+        self.client.login(username="fac_cse", password="pw")
+        response = self.client.post(
+            reverse("scheduler:faculty_room_request_create"),
+            {
+                "course_selection": str(self.course_cse.pk),
+                "request_type": RoomRequest.RequestType.LAB_ROOM,
+                "room": self.room.pk,
+                "requested_date": "2099-12-01",
+                "start_time": "13:00",
+                "end_time": "14:00",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Choose a room that matches")
+        self.assertFalse(RoomRequest.objects.exists())
 
 
 class SolverTestBase(SchedulerTestBase):

@@ -105,7 +105,12 @@ the Vercel bundle.
 The admin dashboard links to editable tables for each sheet. Student and
 faculty accounts created by the importer use their dataset IDs as usernames,
 and their dashboards fetch the matching university profile and related
-records from the database.
+records from the database. Faculty can review assigned courses, sections,
+student rosters, and imported routine schedules from the Faculty dashboard
+and Courses/Schedule pages. Faculty can submit dated room requests and exam
+constraints for their assigned courses. Students can message a faculty
+member from **Contact Faculty**; only that faculty member can view the thread,
+and replies appear in the student's messages with an in-app notification.
 
 ## Deploying to Vercel
 
@@ -119,12 +124,15 @@ configure these environment variables for the Production environment:
 - `DJANGO_SECRET_KEY` — a newly generated production key
 - `POSTGRES_DB_URL` — the PostgreSQL/Neon connection URL
 - `DJANGO_ALLOWED_HOSTS` — your Vercel hostname and any custom domains,
-  comma-separated
+  comma-separated (a JSON list is also accepted). Vercel's deployment,
+  branch, and production hostnames are added automatically from its
+  `VERCEL_URL`, `VERCEL_BRANCH_URL`, and `VERCEL_PROJECT_PRODUCTION_URL`
+  environment variables.
 - `REDIS_URL` — a reachable Redis service, required by the configured cache
   and task broker
 - `CSRF_TRUSTED_ORIGINS` — custom-domain origins as `https://...`,
-  comma-separated; the current Vercel deployment hostname is added
-  automatically
+  comma-separated; Vercel deployment, branch, and production origins are
+  added automatically
 
 Vercel installs the dependencies declared in `pyproject.toml` and runs
 `collectstatic`; the same pinned runtime dependencies are listed in

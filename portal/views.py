@@ -8,6 +8,7 @@ from django.db import DatabaseError, connection
 from django.db.models import Count, Q
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
@@ -65,6 +66,24 @@ ADMIN_NAV = [
         "url": "/scheduler-admin/conflicts/",
     },
     {
+        "key": "free_slots",
+        "label": "Free Slots & Rooms",
+        "icon": "\U0001F50E",
+        "url": "/scheduler-admin/free-slots/",
+    },
+    {
+        "key": "timetable_check",
+        "label": "Timetable & Exam Check",
+        "icon": "\u2705",
+        "url": "/scheduler-admin/timetable-check/",
+    },
+    {
+        "key": "exam_review",
+        "label": "Exam Room Requests",
+        "icon": "\U0001F4DD",
+        "url": "/agent/exam-requests/",
+    },
+    {
         "key": "published",
         "label": "Published Schedule",
         "icon": "\U0001F4C5",
@@ -118,6 +137,14 @@ FACULTY_NAV = [
         # own docstring.
         "url": "/agent/queue/",
     },
+    {
+        "key": "exam_requests",
+        "label": "Exam Room Requests",
+        "icon": "\U0001F3EB",
+        "url": "/faculty/exam-requests/",
+    },
+    {"key": "room_requests", "label": "Room Requests", "icon": "\U0001F3EB", "url": "/faculty/room-requests/"},
+    {"key": "messages", "label": "Student Messages", "icon": "\U0001F4E8", "url": "/faculty/messages/"},
     {"key": "schedule", "label": "My Schedule", "icon": "\U0001F4C5", "url": "/schedule/"},
     {"key": "settings", "label": "Settings", "icon": "⚙️", "url": "/settings/"},
 ]
@@ -125,6 +152,7 @@ FACULTY_NAV = [
 STUDENT_NAV = [
     {"key": "dashboard", "label": "Dashboard", "icon": "\U0001F3E0", "url": "/student/"},
     {"key": "courses", "label": "My Courses", "icon": "\U0001F4DA", "url": "/student/courses/"},
+    {"key": "messages", "label": "Contact Faculty", "icon": "\U0001F4E8", "url": "/student/messages/"},
     {"key": "catalog", "label": "University Course Catalog", "icon": "\U0001F4DA", "url": "/catalog/"},
     {"key": "chatbot", "label": "AI Chatbot", "icon": "\U0001F4AC", "url": "/student/chat/"},
     {"key": "progress", "label": "Progress", "icon": "\U0001F4C8", "url": "#"},
@@ -139,6 +167,25 @@ STUDENT_NAV = [
 ]
 
 NAV_BY_ROLE = {"admin": ADMIN_NAV, "faculty": FACULTY_NAV, "student": STUDENT_NAV}
+
+
+def faculty_nav_for(user):
+    """Only show the agent queue to Faculty members who are assigned to review it."""
+    nav = list(FACULTY_NAV)
+    from scheduler.models import SchedulingAgentAssignment
+
+    if not SchedulingAgentAssignment.objects.filter(agent=user, active=True).exists():
+        nav = [item for item in nav if item["key"] != "agent_queue"]
+    else:
+        nav.append(
+            {
+                "key": "agent_exam",
+                "label": "Exam Request Review",
+                "icon": "\U0001F4DD",
+                "url": "/agent/exam-requests/",
+            }
+        )
+    return nav
 
 
 def _admin_database_counts():
@@ -225,14 +272,36 @@ class FacultyDashboardView(RoleRequiredMixin, TemplateView):
         faculty_profile = (
             UniversityFaculty.objects.filter(user=self.request.user)
             .select_related("school", "department")
-            .prefetch_related("courses_assigned")
+            .prefetch_related("courses_assigned__department")
             .first()
         )
+        faculty_nav = faculty_nav_for(self.request.user)
         ctx.update(
             page_title="Faculty Dashboard",
             active_nav="dashboard",
-            nav_items=FACULTY_NAV,
+            nav_items=faculty_nav,
             faculty_profile=faculty_profile,
+            owned_courses=self.request.user.owned_courses.all(),
+            assigned_sections=(
+                faculty_profile.sections.select_related("course", "offered_course", "room")
+                .prefetch_related("assigned_students")
+                if faculty_profile
+                else []
+            ),
+            faculty_schedule=(
+                faculty_profile.schedule_timings.select_related(
+                    "course", "offered_course", "room"
+                )
+                if faculty_profile
+                else []
+            ),
+            upcoming_sessions=(
+                faculty_profile.class_sessions.select_related(
+                    "offered_course", "room"
+                ).filter(date__gte=timezone.localdate()).order_by("date")
+                if faculty_profile
+                else []
+            ),
         )
         return ctx
 
@@ -271,7 +340,11 @@ class SettingsView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        nav_items = NAV_BY_ROLE.get(self.request.user.role, [])
+        nav_items = (
+            faculty_nav_for(self.request.user)
+            if self.request.user.role == "faculty"
+            else NAV_BY_ROLE.get(self.request.user.role, [])
+        )
         ctx.update(page_title="Settings", active_nav="settings", nav_items=nav_items)
         if self.request.user.is_admin_role:
             try:

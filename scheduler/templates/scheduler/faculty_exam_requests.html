@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel">
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+    <p class="placeholder-note" style="margin:0;">
+      Ask for an exam room. The checker looks at every enrolled student's weekly classes, finds a slot
+      where nobody has class or another exam, then picks a room that is free and big enough.
+      A scheduling agent confirms it.
+    </p>
+    <a class="btn btn-teal" href="{% url 'scheduler:faculty_exam_request_create' %}">New request</a>
+  </div>
+</div>
+
+{% if exam_requests %}
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr><th>Course</th><th>Sections</th><th>Students</th><th>Slot</th><th>Rooms</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for r in exam_requests %}
+        <tr>
+          <td>{{ r.course_id }} — {{ r.course_name }}<div style="color:var(--muted); font-size:0.8rem;">{{ r.get_exam_type_display }}</div></td>
+          <td>{{ r.sections_label }}</td>
+          <td>{{ r.student_count }}</td>
+          <td>{{ r.slot_text }}{% if r.phase == "reserved" %}<div style="color:var(--muted); font-size:0.8rem;">Reserved AR slot</div>{% endif %}</td>
+          <td>
+            {% if r.status == "approved" %}{% for b in r.bookings.all %}{{ b.room_id }} ({{ b.seats }}){% if not forloop.last %}, {% endif %}{% endfor %}
+            {% elif r.suggestion %}{% for room in r.suggestion.0.rooms %}{{ room.room_no }} ({{ room.seats }}){% if not forloop.last %}, {% endif %}{% endfor %} <span style="color:var(--muted);">(suggested)</span>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if r.status == "approved" %}<span class="badge badge-visible">Approved</span>
+            {% elif r.status == "submitted" %}<span class="badge badge-partial">With agent</span>
+            {% elif r.status == "no_slot" %}<span class="badge badge-failed">No free slot</span>
+            {% elif r.status == "returned" %}<span class="badge badge-failed">Returned</span>
+            {% else %}<span class="badge badge-pending">Cancelled</span>{% endif %}
+          </td>
+          <td style="white-space:nowrap;">
+            {% if r.status != "approved" and r.status != "cancelled" %}
+            <form method="post" action="{% url 'scheduler:faculty_exam_request_action' r.pk 'recheck' %}" style="display:inline;">{% csrf_token %}<button class="btn btn-outline" type="submit">Check again</button></form>
+            {% endif %}
+            {% if r.status != "cancelled" %}
+            <form method="post" action="{% url 'scheduler:faculty_exam_request_action' r.pk 'cancel' %}" style="display:inline;">{% csrf_token %}<button class="btn btn-outline" type="submit">Cancel</button></form>
+            {% endif %}
+          </td>
+        </tr>
+        {% if r.agent_note and r.status == "returned" %}
+        <tr><td colspan="7" style="color:var(--muted);">Agent note: {{ r.agent_note }}</td></tr>
+        {% elif r.status == "no_slot" %}
+        <tr><td colspan="7" style="color:var(--muted);">{{ r.checker_note }}</td></tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel" style="margin-top:16px;"><div class="empty-state">You have not asked for an exam room yet.</div></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  {% if user.role == "faculty" %}
+  <a href="{% url 'direct_messages:faculty_inbox' %}" class="btn btn-outline">&larr; Student messages</a>
+  {% else %}
+  <a href="{% url 'direct_messages:student_inbox' %}" class="btn btn-outline">&larr; Messages</a>
+  {% endif %}
+</div>
+<div class="panel">
+  <h2>{{ thread.subject }}</h2>
+  <p>Conversation with {{ other_party.get_full_name|default:other_party.username }} ({{ other_party.username }})</p>
+  {% for message in thread_messages %}
+  <article class="panel" style="margin:12px 0; background:{% if message.sender_id == user.id %}#eefbf9{% else %}#f7f9fc{% endif %};">
+    <strong>{{ message.sender.get_full_name|default:message.sender.username }}</strong>
+    <small style="color:var(--muted);">{{ message.created_at|date:"M j, Y H:i" }}</small>
+    <p style="white-space:pre-wrap;">{{ message.content }}</p>
+  </article>
+  {% empty %}
+  <p>No messages in this thread yet.</p>
+  {% endfor %}
+  <form method="post" style="margin-top:20px;">
+    {% csrf_token %}
+    <div class="form-field">
+      <label for="{{ reply_form.content.id_for_label }}">Reply</label>
+      {{ reply_form.content }}
+      {% if reply_form.content.errors %}<div class="form-errors">{{ reply_form.content.errors }}</div>{% endif %}
+    </div>
+    <button type="submit" class="btn btn-teal">Send reply</button>
+  </form>
+</div>
+{% endblock %}

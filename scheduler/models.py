@@ -48,7 +48,7 @@ from django.utils import timezone
 
 from accounts.models import Department
 from accounts.validators import dataset_upload_validators
-from courses.models import Course
+from courses.models import Course, CourseCatalogEntry
 
 
 class Building(models.Model):
@@ -128,6 +128,59 @@ class Room(models.Model):
         return self.floor.building
 
 
+class RoomRequest(models.Model):
+    class RequestType(models.TextChoices):
+        MAKEUP_CLASS = "makeup_class", "Make-up class room"
+        EXAM_CLASS = "exam_class", "Exam room"
+        LAB_ROOM = "lab_room", "Laboratory room"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending review"
+        APPROVED = "approved", "Approved"
+        DECLINED = "declined", "Declined"
+
+    faculty = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="room_requests",
+        limit_choices_to={"role": "faculty"},
+    )
+    course = models.ForeignKey(
+        Course, on_delete=models.CASCADE, related_name="room_requests", null=True, blank=True
+    )
+    catalog_course = models.ForeignKey(
+        CourseCatalogEntry,
+        on_delete=models.CASCADE,
+        related_name="room_requests",
+        null=True,
+        blank=True,
+    )
+    request_type = models.CharField(max_length=20, choices=RequestType.choices)
+    room = models.ForeignKey(Room, on_delete=models.PROTECT, related_name="faculty_requests")
+    requested_date = models.DateField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(course__isnull=False, catalog_course__isnull=True)
+                    | models.Q(course__isnull=True, catalog_course__isnull=False)
+                ),
+                name="room_request_one_course_source",
+            )
+        ]
+
+    @property
+    def course_code(self) -> str:
+        return self.course.code if self.course_id else self.catalog_course.course_id
+
+
 class TimeSlot(models.Model):
     """
     One schedulable slot within one exam period (Spec §6.1/§11.1 — roughly
@@ -189,7 +242,16 @@ class ExamConstraint(models.Model):
         SOLVED_PENDING_PUBLISH = "solved_pending_publish", "Solved — pending publish"
         SCHEDULED = "scheduled", "Scheduled"
 
-    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="exam_constraints")
+    course = models.ForeignKey(
+        Course, on_delete=models.CASCADE, related_name="exam_constraints", null=True, blank=True
+    )
+    catalog_course = models.ForeignKey(
+        CourseCatalogEntry,
+        on_delete=models.CASCADE,
+        related_name="exam_constraints",
+        null=True,
+        blank=True,
+    )
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -245,10 +307,30 @@ class ExamConstraint(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(course__isnull=False, catalog_course__isnull=True)
+                    | models.Q(course__isnull=True, catalog_course__isnull=False)
+                ),
+                name="exam_constraint_one_course_source",
+            )
+        ]
 
     def __str__(self) -> str:
-        return f"{self.course.code} constraint #{self.pk} ({self.get_status_display()})"
+        return f"{self.course_code} constraint #{self.pk} ({self.get_status_display()})"
 
+    @property
+    def course_entry(self):
+        return self.course or self.catalog_course
+
+    @property
+    def course_code(self) -> str:
+        return self.course.code if self.course_id else self.catalog_course.course_id
+
+    @property
+    def course_title(self) -> str:
+        return self.course.title if self.course_id else self.catalog_course.course_name
 
 class SchedulingAgentAssignment(models.Model):
     """
@@ -369,7 +451,20 @@ class PublishedSchedule(models.Model):
     pre-occupied input to every future solve, never a variable in it.
     """
 
-    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="published_schedule_entries")
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name="published_schedule_entries",
+        null=True,
+        blank=True,
+    )
+    catalog_course = models.ForeignKey(
+        CourseCatalogEntry,
+        on_delete=models.CASCADE,
+        related_name="published_schedule_entries",
+        null=True,
+        blank=True,
+    )
     room = models.ForeignKey(Room, on_delete=models.PROTECT, related_name="published_schedule_entries")
     time_slot = models.ForeignKey(
         TimeSlot, on_delete=models.PROTECT, related_name="published_schedule_entries"
@@ -391,10 +486,31 @@ class PublishedSchedule(models.Model):
 
     class Meta:
         ordering = ["time_slot__date", "time_slot__start_time"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(course__isnull=False, catalog_course__isnull=True)
+                    | models.Q(course__isnull=True, catalog_course__isnull=False)
+                ),
+                name="published_schedule_one_course_source",
+            )
+        ]
+
+    @property
+    def course_entry(self):
+        return self.course or self.catalog_course
+
+    @property
+    def course_code(self) -> str:
+        return self.course.code if self.course_id else self.catalog_course.course_id
+
+    @property
+    def course_title(self) -> str:
+        return self.course.title if self.course_id else self.catalog_course.course_name
 
     def __str__(self) -> str:
         state = "locked" if self.is_locked else "draft"
-        return f"{self.course.code} — {self.room} @ {self.time_slot} ({state})"
+        return f"{self.course_entry} — {self.room} @ {self.time_slot} ({state})"
 
 
 class HistoricalDataset(models.Model):
@@ -463,9 +579,25 @@ class ConflictReport(models.Model):
     solver_run = models.ForeignKey(
         SolverRun, on_delete=models.CASCADE, null=True, blank=True, related_name="conflict_reports"
     )
-    course_a = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="conflicts_as_a")
+    course_a = models.ForeignKey(
+        Course, on_delete=models.CASCADE, related_name="conflicts_as_a", null=True, blank=True
+    )
+    catalog_course_a = models.ForeignKey(
+        CourseCatalogEntry,
+        on_delete=models.CASCADE,
+        related_name="conflicts_as_a",
+        null=True,
+        blank=True,
+    )
     course_b = models.ForeignKey(
         Course, on_delete=models.CASCADE, null=True, blank=True, related_name="conflicts_as_b"
+    )
+    catalog_course_b = models.ForeignKey(
+        CourseCatalogEntry,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="conflicts_as_b",
     )
     reason = models.CharField(max_length=200, help_text="e.g. 'Same room/time', 'Same department/time'.")
     suggested_fix_text = models.TextField(blank=True)
@@ -479,7 +611,55 @@ class ConflictReport(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(course_a__isnull=False, catalog_course_a__isnull=True)
+                    | models.Q(course_a__isnull=True, catalog_course_a__isnull=False)
+                ),
+                name="conflict_one_primary_course",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(course_b__isnull=True, catalog_course_b__isnull=True)
+                    | models.Q(course_b__isnull=False, catalog_course_b__isnull=True)
+                    | models.Q(course_b__isnull=True, catalog_course_b__isnull=False)
+                ),
+                name="conflict_one_secondary_course",
+            ),
+        ]
 
     def __str__(self) -> str:
-        other = f" vs {self.course_b.code}" if self.course_b_id else ""
-        return f"Conflict: {self.course_a.code}{other} ({self.reason})"
+        course_a = self.course_a.code if self.course_a_id else self.catalog_course_a.course_id
+        if self.course_b_id:
+            other = f" vs {self.course_b.code}"
+        elif self.catalog_course_b_id:
+            other = f" vs {self.catalog_course_b.course_id}"
+        else:
+            other = ""
+        return f"Conflict: {course_a}{other} ({self.reason})"
+
+    @property
+    def course_a_entry(self):
+        return self.course_a or self.catalog_course_a
+
+    @property
+    def course_b_entry(self):
+        return self.course_b or self.catalog_course_b
+
+    @property
+    def course_a_code(self) -> str:
+        return self.course_a.code if self.course_a_id else self.catalog_course_a.course_id
+
+    @property
+    def course_b_code(self) -> str:
+        if self.course_b_id:
+            return self.course_b.code
+        if self.catalog_course_b_id:
+            return self.catalog_course_b.course_id
+        return ""
+
+
+# Exam & Classroom Conflict Resolver tables (exam room requests and bookings).
+# Kept in their own module so this file stays about the older constraint intake.
+from .exam_models import ExamBooking, ExamRoomRequest  # noqa: E402,F401

@@ -79,7 +79,7 @@
       <tbody>
         {% for c in open_conflicts %}
         <tr>
-          <td>{{ c.course_a.code }}{% if c.course_b %} vs {{ c.course_b.code }}{% endif %}</td>
+          <td>{{ c.course_a_code }}{% if c.course_b_code %} vs {{ c.course_b_code }}{% endif %}</td>
           <td>{{ c.reason }}</td>
           <td>{{ c.suggested_fix_text }}</td>
           <td>

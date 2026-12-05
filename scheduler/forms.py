@@ -1,15 +1,48 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django import forms
+from django.utils import timezone
 
+from courses.models import Course, CourseCatalogEntry
+from university_data.models import UniversityFaculty
 from .models import (
     BlackoutPeriod,
     ExamConstraint,
     HistoricalDataset,
     Room,
+    RoomRequest,
     SchedulingAgentAssignment,
     TimeSlot,
 )
+
+
+def faculty_course_choices(user):
+    choices = [(str(course.pk), f"{course.code} — {course.title}") for course in Course.objects.filter(
+        owner=user
+    ).order_by("code")]
+    faculty = UniversityFaculty.objects.filter(user=user).first()
+    if faculty:
+        choices.extend(
+            (f"catalog:{course.course_id}", f"{course.course_id} — {course.course_name}")
+            for course in faculty.courses_assigned.order_by("course_id")
+        )
+    return choices
+
+
+def resolve_faculty_course(user, selection):
+    if selection.startswith("catalog:"):
+        course_id = selection.partition(":")[2]
+        faculty = UniversityFaculty.objects.filter(user=user).first()
+        if not faculty:
+            raise forms.ValidationError("No imported faculty course assignments were found.")
+        try:
+            return faculty.courses_assigned.get(course_id=course_id)
+        except CourseCatalogEntry.DoesNotExist as exc:
+            raise forms.ValidationError("Select one of your assigned courses.") from exc
+    try:
+        return Course.objects.get(pk=selection, owner=user)
+    except (Course.DoesNotExist, ValueError) as exc:
+        raise forms.ValidationError("Select one of your assigned courses.") from exc
 
 
 class RoomForm(forms.ModelForm):
@@ -46,34 +79,25 @@ class RoomForm(forms.ModelForm):
 
 class ExamConstraintForm(forms.ModelForm):
     """
-    Faculty — Exam & Routine Constraints Upload (#74): preferred date(s),
-    time slot, room requirement, optional free-text notes, optional past
-    routine/dataset upload.
-
-    One deviation from this docstring's original plan, worth stating per
-    Custom Instruction.md's "say so in one line" rule: FACULTY_NAV's
-    "Exam & Routine Constraints" entry is a single cross-course link, not
-    a per-course one (unlike "Sources" / "Solution Formats", which live
-    on each course's own row) — so `course` can't be taken from the URL
-    the way CourseForm takes it. `course` is exposed here instead,
-    scoped to the requesting Faculty user's own courses via `__init__`'s
-    `user` kwarg (FR-005 still holds: the queryset, not just a view
-    check, is what keeps another Faculty member's course off the list).
-    `min_capacity` still defaults from the course's real enrollment count
-    (see scheduler.models' module docstring) via the view's `initial`,
-    editable either way.
+    Faculty exam constraints with assigned-course selection, preferred
+    dates, time/room requirements, notes, and an optional dataset upload.
+    The course selector is scoped to the user's owned and imported
+    assignments; capacity is initialized from enrollment counts in the view.
     """
 
+    course_selection = forms.ChoiceField(label="Course")
     preferred_dates_text = forms.CharField(
         required=False,
         label="Preferred date(s)",
-        help_text="Comma-separated, YYYY-MM-DD — e.g. 2026-12-08, 2026-12-10",
+        help_text="Choose one or more dates with the date picker.",
+        widget=forms.HiddenInput(),
     )
 
     class Meta:
         model = ExamConstraint
         fields = [
-            "course",
+            "course_selection",
+            "preferred_dates_text",
             "exam_period",
             "preferred_time_slot",
             "min_capacity",
@@ -86,12 +110,19 @@ class ExamConstraintForm(forms.ModelForm):
 
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        if user is not None:
-            from courses.models import Course
-
-            self.fields["course"].queryset = Course.objects.filter(owner=user).order_by("code")
+        self.user = user
+        choices = faculty_course_choices(user) if user is not None else []
+        self.fields["course_selection"].choices = [("", "Select a course")] + choices
+        if self.instance and self.instance.pk:
+            if self.instance.course_id:
+                self.initial["course_selection"] = str(self.instance.course_id)
+            elif self.instance.catalog_course_id:
+                self.initial["course_selection"] = f"catalog:{self.instance.catalog_course_id}"
         if self.instance and self.instance.pk and self.instance.preferred_dates:
             self.fields["preferred_dates_text"].initial = ", ".join(self.instance.preferred_dates)
+
+    def clean_course_selection(self):
+        return resolve_faculty_course(self.user, self.cleaned_data["course_selection"])
 
     def clean_preferred_dates_text(self):
         raw = self.cleaned_data.get("preferred_dates_text", "")
@@ -105,7 +136,108 @@ class ExamConstraintForm(forms.ModelForm):
 
     def save(self, commit=True):
         instance = super().save(commit=False)
+        selected_course = self.cleaned_data["course_selection"]
+        if isinstance(selected_course, CourseCatalogEntry):
+            instance.course = None
+            instance.catalog_course = selected_course
+        else:
+            instance.course = selected_course
+            instance.catalog_course = None
         instance.preferred_dates = self.cleaned_data.get("preferred_dates_text", [])
+        if commit:
+            instance.save()
+        return instance
+
+
+class RoomRequestForm(forms.ModelForm):
+    course_selection = forms.ChoiceField(label="Course")
+
+    ROOM_TYPES_BY_REQUEST = {
+        RoomRequest.RequestType.MAKEUP_CLASS: {
+            Room.RoomType.STANDARD_CLASSROOM,
+            Room.RoomType.LECTURE_HALL,
+        },
+        RoomRequest.RequestType.EXAM_CLASS: {
+            Room.RoomType.STANDARD_CLASSROOM,
+            Room.RoomType.LECTURE_HALL,
+            Room.RoomType.EXAM_HALL,
+        },
+        RoomRequest.RequestType.LAB_ROOM: {
+            Room.RoomType.COMPUTER_LAB,
+            Room.RoomType.SPECIALIZED_LAB,
+        },
+    }
+
+    class Meta:
+        model = RoomRequest
+        fields = [
+            "course_selection",
+            "request_type",
+            "room",
+            "requested_date",
+            "start_time",
+            "end_time",
+            "notes",
+        ]
+        widgets = {
+            "requested_date": forms.DateInput(attrs={"type": "date"}),
+            "start_time": forms.TimeInput(attrs={"type": "time"}),
+            "end_time": forms.TimeInput(attrs={"type": "time"}),
+            "notes": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.fields["course_selection"].choices = [("", "Select a course")] + (
+            faculty_course_choices(user) if user is not None else []
+        )
+        request_type = self.data.get("request_type") or self.initial.get("request_type")
+        rooms = Room.objects.filter(status=Room.Status.ACTIVE).select_related(
+            "floor__building"
+        )
+        self.fields["room"].queryset = rooms
+        self.room_options = dict(
+            Room.objects.filter(status=Room.Status.ACTIVE).values_list("pk", "room_type")
+        )
+        self.room_options = {str(room_id): room_type for room_id, room_type in self.room_options.items()}
+        self.fields["room"].label_from_instance = lambda room: (
+            f"{room} · Floor {room.floor.floor_number} · capacity {room.capacity}"
+        )
+        self.fields["requested_date"].help_text = (
+            f"Suggested date: {timezone.localdate() + timedelta(days=1)}. You can choose another date."
+        )
+        if not self.is_bound and not self.initial.get("requested_date"):
+            self.initial["requested_date"] = timezone.localdate() + timedelta(days=1)
+
+    def clean_course_selection(self):
+        return resolve_faculty_course(self.user, self.cleaned_data["course_selection"])
+
+    def clean(self):
+        cleaned_data = super().clean()
+        request_type = cleaned_data.get("request_type")
+        room = cleaned_data.get("room")
+        start_time = cleaned_data.get("start_time")
+        end_time = cleaned_data.get("end_time")
+        requested_date = cleaned_data.get("requested_date")
+        allowed_types = self.ROOM_TYPES_BY_REQUEST.get(request_type, set())
+        if room and room.room_type not in allowed_types:
+            self.add_error("room", "Choose a room that matches the selected request type.")
+        if start_time and end_time and start_time >= end_time:
+            self.add_error("end_time", "End time must be later than start time.")
+        if requested_date and requested_date < timezone.localdate():
+            self.add_error("requested_date", "Choose today or a future date.")
+        return cleaned_data
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        selected_course = self.cleaned_data["course_selection"]
+        if isinstance(selected_course, CourseCatalogEntry):
+            instance.course = None
+            instance.catalog_course = selected_course
+        else:
+            instance.course = selected_course
+            instance.catalog_course = None
         if commit:
             instance.save()
         return instance

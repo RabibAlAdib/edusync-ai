@@ -2,6 +2,7 @@
 
 {% block content %}
 <div class="panel">
+  <p><a class="btn btn-outline" href="{% url 'scheduler:agent_exam_requests' %}">Open exam room requests</a></p>
   <p class="placeholder-note">
     Submissions from the department(s)/Faculty member(s) you're assigned to pre-check, waiting for your review
     (FR-054). Approving queues a submission for Week 9's solver; returning sends it back to the Faculty
@@ -14,13 +15,18 @@
 <div class="panel" style="margin-bottom:12px;">
   <div style="display:flex; justify-content:space-between; align-items:flex-start;">
     <div>
-      <h3 style="margin:0 0 4px;">{{ c.course.code }} — {{ c.course.title }}</h3>
+      <h3 style="margin:0 0 4px;">{{ c.course_code }} — {{ c.course_title }}</h3>
       <div style="color:var(--muted); font-size:0.9rem;">
         Submitted by {{ c.submitted_by }} · {{ c.exam_period }} · Min capacity {{ c.min_capacity }}
         {% if c.required_room_type %} · {{ c.get_required_room_type_display }}{% endif %}
         {% if c.preferred_building %} · {{ c.preferred_building.code }}{% endif %}
       </div>
       {% if c.free_text_notes %}<div style="margin-top:6px;">{{ c.free_text_notes }}</div>{% endif %}
+      <div style="margin-top:8px; font-size:0.9rem;">
+        <span class="badge {% if c.checker.ok %}badge-visible{% elif c.checker.available %}badge-failed{% else %}badge-pending{% endif %}">Conflict checker</span>
+        {{ c.checker.text }}
+        {% if c.checker.students %}<span style="color:var(--muted);">({{ c.checker.students }} students, {{ c.checker.window }})</span>{% endif %}
+      </div>
     </div>
     <div style="display:flex; gap:8px; flex-shrink:0;">
       <form method="post" action="{% url 'scheduler:agent_approve' c.pk %}">

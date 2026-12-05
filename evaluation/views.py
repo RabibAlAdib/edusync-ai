@@ -14,7 +14,7 @@ from django.views.generic import DetailView, TemplateView
 
 from accounts.mixins import RoleRequiredMixin
 from courses.models import Course
-from portal.views import FACULTY_NAV, STUDENT_NAV
+from portal.views import STUDENT_NAV, faculty_nav_for
 
 from .forms import EvaluationReviewForm
 from .models import Evaluation
@@ -31,7 +31,7 @@ class FacultyEvaluationListView(RoleRequiredMixin, TemplateView):
         ctx.update(
             page_title="Evaluations",
             active_nav="evaluations",
-            nav_items=FACULTY_NAV,
+            nav_items=faculty_nav_for(self.request.user),
             pending=Evaluation.objects.filter(
                 course__in=courses, status=Evaluation.Status.PENDING
             ).select_related("student", "course"),
@@ -68,7 +68,7 @@ class FacultyEvaluationReviewView(RoleRequiredMixin, DetailView):
         ctx.update(
             page_title=f"Review — {student_label}",
             active_nav="evaluations",
-            nav_items=FACULTY_NAV,
+            nav_items=faculty_nav_for(self.request.user),
         )
         return ctx
 

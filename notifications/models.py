@@ -18,6 +18,9 @@ class Notification(models.Model):
         SCHEDULE_PUBLISHED = "schedule_published", "Exam schedule published"
         CONSTRAINT_RETURNED = "constraint_returned", "Constraint returned for correction"
         EVALUATION_REVIEWED = "evaluation_reviewed", "Homework evaluation reviewed"
+        STUDENT_MESSAGE = "student_message", "New student message"
+        FACULTY_REPLY = "faculty_reply", "Faculty reply"
+        EXAM_ROOM = "exam_room", "Exam room booking"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications"

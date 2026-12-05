@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import exam_views, views
 
 app_name = "scheduler"
 
@@ -78,6 +78,16 @@ urlpatterns = [
         views.FacultyConstraintCreateView.as_view(),
         name="faculty_constraint_create",
     ),
+    path(
+        "faculty/room-requests/",
+        views.FacultyRoomRequestListView.as_view(),
+        name="faculty_room_request_list",
+    ),
+    path(
+        "faculty/room-requests/add/",
+        views.FacultyRoomRequestCreateView.as_view(),
+        name="faculty_room_request_create",
+    ),
     # Scheduling Agent — pre-check queue (#75)
     path("agent/queue/", views.SchedulingAgentQueueView.as_view(), name="agent_queue"),
     path(
@@ -109,4 +119,37 @@ urlpatterns = [
     ),
     # My Schedule — any role, read-only, locked entries only (#78, Week 10)
     path("schedule/", views.MyPublishedScheduleView.as_view(), name="my_schedule"),
+    # Exam & Classroom Conflict Resolver: faculty requests, agent review, admin checks
+    path(
+        "faculty/exam-requests/",
+        exam_views.FacultyExamRequestListView.as_view(),
+        name="faculty_exam_requests",
+    ),
+    path(
+        "faculty/exam-requests/add/",
+        exam_views.FacultyExamRequestCreateView.as_view(),
+        name="faculty_exam_request_create",
+    ),
+    path(
+        "faculty/exam-requests/<int:pk>/<str:action>/",
+        exam_views.FacultyExamRequestActionView.as_view(),
+        name="faculty_exam_request_action",
+    ),
+    path("agent/exam-requests/", exam_views.AgentExamRequestsView.as_view(), name="agent_exam_requests"),
+    path(
+        "agent/exam-requests/<int:pk>/approve/",
+        exam_views.AgentExamRequestApproveView.as_view(),
+        name="agent_exam_approve",
+    ),
+    path(
+        "agent/exam-requests/<int:pk>/return/",
+        exam_views.AgentExamRequestReturnView.as_view(),
+        name="agent_exam_return",
+    ),
+    path("scheduler-admin/free-slots/", exam_views.AdminFreeSlotsView.as_view(), name="admin_free_slots"),
+    path(
+        "scheduler-admin/timetable-check/",
+        exam_views.AdminTimetableCheckView.as_view(),
+        name="admin_timetable_check",
+    ),
 ]

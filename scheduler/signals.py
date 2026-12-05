@@ -14,12 +14,16 @@ import django.dispatch
 # Sent by scheduler.solver.publish_exam_period() once its DB transaction
 # actually commits (see that function's transaction.on_commit() call) —
 # never earlier, so a notification can never point at a PublishedSchedule
-# row that then failed to persist. Keyword arguments: `course` (the
-# courses.Course that was just published), `time_slot` (the TimeSlot it
-# was published into).
+# row that then failed to persist. Keyword arguments: `course` (the local
+# or catalog course just published), `constraint`, and `time_slot`.
 schedule_published = django.dispatch.Signal()
 
 # Sent by scheduler.views.SchedulingAgentReturnView.post() right after an
 # ExamConstraint is set to RETURNED_FOR_CORRECTION. Keyword arguments:
 # `constraint` (the scheduler.ExamConstraint that was returned).
 constraint_returned = django.dispatch.Signal()
+
+# Sent by scheduler.exam_requests when a scheduling agent approves an exam room
+# request (`approved=True`) or returns it (`approved=False`). Keyword
+# arguments: `exam_request` and `approved`. `notifications` listens.
+exam_request_decided = django.dispatch.Signal()

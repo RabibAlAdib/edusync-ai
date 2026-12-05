@@ -19,7 +19,12 @@ from django.views import View
 from django.views.generic import CreateView, ListView, UpdateView
 
 from accounts.mixins import RoleRequiredMixin
-from courses.models import Course
+from courses.models import Course, CourseCatalogEntry
+from university_data.models import (
+    UniversityClassSession,
+    UniversityFaculty,
+    UniversityScheduleTiming,
+)
 
 from .forms import (
     AgentReturnForm,
@@ -27,6 +32,7 @@ from .forms import (
     ExamConstraintForm,
     HistoricalDatasetUploadForm,
     RoomForm,
+    RoomRequestForm,
     RunSolverForm,
     SchedulingAgentAssignmentForm,
     TimeSlotForm,
@@ -40,11 +46,13 @@ from .models import (
     HistoricalDataset,
     PublishedSchedule,
     Room,
+    RoomRequest,
     SchedulingAgentAssignment,
     SolverRun,
     TimeSlot,
 )
 from .signals import constraint_returned
+from .exam_requests import exam_rows_for, preview_for_constraint
 from .solver import publish_exam_period, run_solver
 
 
@@ -328,14 +336,18 @@ class FacultyConstraintListView(RoleRequiredMixin, ListView):
 
     def get_queryset(self):
         return ExamConstraint.objects.filter(submitted_by=self.request.user).select_related(
-            "course", "preferred_time_slot", "preferred_building"
+            "course", "catalog_course", "preferred_time_slot", "preferred_building"
         )
 
     def get_context_data(self, **kwargs):
-        from portal.views import FACULTY_NAV
+        from portal.views import faculty_nav_for
 
         ctx = super().get_context_data(**kwargs)
-        ctx.update(page_title="Exam & Routine Constraints", active_nav="constraints", nav_items=FACULTY_NAV)
+        ctx.update(
+            page_title="Exam & Routine Constraints",
+            active_nav="constraints",
+            nav_items=faculty_nav_for(self.request.user),
+        )
         return ctx
 
 
@@ -352,30 +364,102 @@ class FacultyConstraintCreateView(RoleRequiredMixin, CreateView):
 
     def get_initial(self):
         initial = super().get_initial()
-        course_id = self.request.GET.get("course")
-        if course_id:
-            initial["course"] = course_id
-            course = Course.objects.filter(pk=course_id, owner=self.request.user).first()
-            if course is not None:
-                initial["min_capacity"] = course.enrollments.count()
+        course_key = self.request.GET.get("course")
+        if course_key:
+            if course_key.startswith("catalog:"):
+                course_id = course_key.partition(":")[2]
+                if course_id:
+                    initial["course_selection"] = course_key
+                    faculty = UniversityFaculty.objects.filter(
+                        user=self.request.user, courses_assigned__course_id=course_id
+                    ).first()
+                    if faculty:
+                        initial["min_capacity"] = faculty.student_enrollments.filter(
+                            course_id=course_id
+                        ).count()
+            elif course_key.isdecimal():
+                course = Course.objects.filter(pk=course_key, owner=self.request.user).first()
+                if course is not None:
+                    initial["course_selection"] = course_key
+                    initial["min_capacity"] = course.enrollments.count()
         return initial
 
     def form_valid(self, form):
         form.instance.submitted_by = self.request.user
-        messages.success(self.request, f"Constraint submitted for {form.instance.course.code}.")
-        return super().form_valid(form)
+        selected_course = form.cleaned_data["course_selection"]
+        response = super().form_valid(form)
+        course_code = (
+            selected_course.course_id
+            if isinstance(selected_course, CourseCatalogEntry)
+            else selected_course.code
+        )
+        messages.success(self.request, f"Constraint submitted for {course_code}.")
+        return response
 
     def get_success_url(self):
         return reverse("scheduler:faculty_constraint_list")
 
     def get_context_data(self, **kwargs):
-        from portal.views import FACULTY_NAV
+        from portal.views import faculty_nav_for
 
         ctx = super().get_context_data(**kwargs)
         ctx.update(
             page_title="Submit Exam & Routine Constraint",
             active_nav="constraints",
-            nav_items=FACULTY_NAV,
+            nav_items=faculty_nav_for(self.request.user),
+        )
+        return ctx
+
+
+class FacultyRoomRequestListView(RoleRequiredMixin, ListView):
+    allowed_role = "faculty"
+    template_name = "scheduler/faculty_room_requests.html"
+    context_object_name = "room_requests"
+
+    def get_queryset(self):
+        return RoomRequest.objects.filter(faculty=self.request.user).select_related(
+            "course", "catalog_course", "room__floor__building"
+        )
+
+    def get_context_data(self, **kwargs):
+        from portal.views import faculty_nav_for
+
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(
+            page_title="Room Requests",
+            active_nav="room_requests",
+            nav_items=faculty_nav_for(self.request.user),
+        )
+        return ctx
+
+
+class FacultyRoomRequestCreateView(RoleRequiredMixin, CreateView):
+    allowed_role = "faculty"
+    model = RoomRequest
+    form_class = RoomRequestForm
+    template_name = "scheduler/faculty_room_request_form.html"
+
+    def get_form_kwargs(self):
+        kwargs = super().get_form_kwargs()
+        kwargs["user"] = self.request.user
+        return kwargs
+
+    def form_valid(self, form):
+        form.instance.faculty = self.request.user
+        messages.success(self.request, "Room request submitted for review.")
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse("scheduler:faculty_room_request_list")
+
+    def get_context_data(self, **kwargs):
+        from portal.views import faculty_nav_for
+
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(
+            page_title="Request a Room",
+            active_nav="room_requests",
+            nav_items=faculty_nav_for(self.request.user),
         )
         return ctx
 
@@ -383,6 +467,26 @@ class FacultyConstraintCreateView(RoleRequiredMixin, CreateView):
 # ---------------------------------------------------------------------
 # Scheduling Agent — pre-check queue (#75)
 # ---------------------------------------------------------------------
+
+
+def _agent_queue_queryset(user):
+    assignments = SchedulingAgentAssignment.objects.filter(agent=user, active=True).select_related(
+        "department"
+    )
+    department_ids = [assignment.department_id for assignment in assignments if assignment.department_id]
+    department_codes = [
+        assignment.department.code for assignment in assignments if assignment.department_id
+    ]
+    faculty_ids = [assignment.faculty_id for assignment in assignments if assignment.faculty_id]
+    return (
+        ExamConstraint.objects.filter(status=ExamConstraint.Status.PENDING_AGENT_REVIEW)
+        .filter(
+            models.Q(course__department_id__in=department_ids)
+            | models.Q(catalog_course__department__code__in=department_codes)
+            | models.Q(submitted_by_id__in=faculty_ids)
+        )
+        .select_related("course", "catalog_course", "submitted_by")
+    )
 
 
 class SchedulingAgentQueueView(SchedulingAgentRequiredMixin, ListView):
@@ -397,50 +501,42 @@ class SchedulingAgentQueueView(SchedulingAgentRequiredMixin, ListView):
     template_name = "scheduler/agent_queue.html"
     context_object_name = "constraints"
 
-    def _scoped_assignments(self):
-        return SchedulingAgentAssignment.objects.filter(agent=self.request.user, active=True)
-
     def get_queryset(self):
-        assignments = self._scoped_assignments()
-        department_ids = [a.department_id for a in assignments if a.department_id]
-        faculty_ids = [a.faculty_id for a in assignments if a.faculty_id]
-        qs = ExamConstraint.objects.filter(status=ExamConstraint.Status.PENDING_AGENT_REVIEW)
-        qs = qs.filter(
-            models.Q(course__department_id__in=department_ids) | models.Q(submitted_by_id__in=faculty_ids)
-        )
-        return qs.select_related("course", "submitted_by").order_by("-created_at")
+        return _agent_queue_queryset(self.request.user).order_by("-created_at")
 
     def get_context_data(self, **kwargs):
-        from portal.views import FACULTY_NAV
+        from portal.views import faculty_nav_for
 
         ctx = super().get_context_data(**kwargs)
+        # Each pending submission gets the conflict checker's verdict next to it.
+        previews = {}
+        for constraint in ctx["constraints"]:
+            constraint.checker = preview_for_constraint(constraint)
+            previews[constraint.pk] = constraint.checker
         ctx.update(
             page_title="Scheduling Agent Queue",
             active_nav="agent_queue",
-            nav_items=FACULTY_NAV,
+            nav_items=faculty_nav_for(self.request.user),
             return_form=AgentReturnForm(),
+            checker_previews=previews,
         )
         return ctx
 
 
 class SchedulingAgentApproveView(SchedulingAgentRequiredMixin, View):
     def post(self, request, pk, *args, **kwargs):
-        constraint = get_object_or_404(
-            ExamConstraint, pk=pk, status=ExamConstraint.Status.PENDING_AGENT_REVIEW
-        )
+        constraint = get_object_or_404(_agent_queue_queryset(request.user), pk=pk)
         constraint.status = ExamConstraint.Status.QUEUED_FOR_SOLVE
         constraint.reviewed_by = request.user
         constraint.reviewed_at = timezone.now()
         constraint.save(update_fields=["status", "reviewed_by", "reviewed_at"])
-        messages.success(request, f"{constraint.course.code} queued for solve.")
+        messages.success(request, f"{constraint.course_code} queued for solve.")
         return redirect("scheduler:agent_queue")
 
 
 class SchedulingAgentReturnView(SchedulingAgentRequiredMixin, View):
     def post(self, request, pk, *args, **kwargs):
-        constraint = get_object_or_404(
-            ExamConstraint, pk=pk, status=ExamConstraint.Status.PENDING_AGENT_REVIEW
-        )
+        constraint = get_object_or_404(_agent_queue_queryset(request.user), pk=pk)
         form = AgentReturnForm(request.POST)
         if form.is_valid():
             constraint.status = ExamConstraint.Status.RETURNED_FOR_CORRECTION
@@ -453,7 +549,7 @@ class SchedulingAgentReturnView(SchedulingAgentRequiredMixin, View):
                     sender=None, constraint=constraint
                 )
             )
-            messages.success(request, f"{constraint.course.code} returned to Faculty for correction.")
+            messages.success(request, f"{constraint.course_code} returned to Faculty for correction.")
         else:
             messages.error(request, "A note is required when returning a submission.")
         return redirect("scheduler:agent_queue")
@@ -500,7 +596,7 @@ class AdminConflictSolverView(RoleRequiredMixin, View):
         runs = SolverRun.objects.select_related("triggered_by").all()[:10]
         open_conflicts = (
             ConflictReport.objects.filter(resolved=False)
-            .select_related("course_a", "course_b", "solver_run")
+            .select_related("course_a", "course_b", "catalog_course_a", "catalog_course_b", "solver_run")
             .order_by("-created_at")
         )
         choices = self._exam_period_choices()
@@ -567,7 +663,7 @@ class AdminPublishedScheduleView(RoleRequiredMixin, View):
         from portal.views import ADMIN_NAV
 
         entries = PublishedSchedule.objects.select_related(
-            "course", "room__floor__building", "time_slot"
+            "course", "catalog_course", "room__floor__building", "time_slot"
         ).order_by("time_slot__exam_period", "time_slot__date", "time_slot__start_time")
         by_period: dict[str, dict] = {}
         for e in entries:
@@ -617,27 +713,62 @@ class MyPublishedScheduleView(LoginRequiredMixin, View):
     template_name = "scheduler/my_schedule.html"
 
     def get(self, request, *args, **kwargs):
-        from portal.views import NAV_BY_ROLE
+        from portal.views import NAV_BY_ROLE, faculty_nav_for
 
         qs = PublishedSchedule.objects.filter(is_locked=True).select_related(
-            "course", "room__floor__building", "time_slot"
+            "course", "catalog_course", "room__floor__building", "time_slot"
         )
         if request.user.role == "faculty":
-            qs = qs.filter(course__owner=request.user)
+            if UniversityFaculty.objects.filter(user=request.user).exists():
+                qs = qs.filter(
+                    models.Q(course__owner=request.user)
+                    | models.Q(catalog_course__assigned_faculty__user=request.user)
+                )
+            else:
+                qs = qs.filter(course__owner=request.user)
         elif request.user.role == "student":
             from courses.models import Enrollment
+            from university_data.models import UniversityStudent
 
+            local_course_ids = Enrollment.objects.filter(student=request.user).values_list(
+                "course_id", flat=True
+            )
+            catalog_course_ids = UniversityStudent.objects.filter(
+                user=request.user
+            ).values_list("enrollment_records__course_id", flat=True)
             qs = qs.filter(
-                course_id__in=Enrollment.objects.filter(student=request.user).values_list(
-                    "course_id", flat=True
-                )
+                models.Q(course_id__in=local_course_ids)
+                | models.Q(catalog_course_id__in=catalog_course_ids)
             )
         # Admin sees every locked entry — no further filter.
         entries = qs.order_by("time_slot__date", "time_slot__start_time")
+        faculty_profile = (
+            UniversityFaculty.objects.filter(user=request.user).first()
+            if request.user.role == "faculty"
+            else None
+        )
         ctx = {
             "page_title": "My Schedule",
             "active_nav": "schedule",
-            "nav_items": NAV_BY_ROLE.get(request.user.role, []),
+            "nav_items": (
+                faculty_nav_for(request.user)
+                if request.user.role == "faculty"
+                else NAV_BY_ROLE.get(request.user.role, [])
+            ),
             "entries": entries,
+            "exam_rows": exam_rows_for(request.user),
+            "routine_entries": (
+                UniversityScheduleTiming.objects.filter(faculty=faculty_profile)
+                .select_related("course", "offered_course", "room")
+                if faculty_profile
+                else []
+            ),
+            "class_sessions": (
+                UniversityClassSession.objects.filter(
+                    faculty=faculty_profile, date__gte=timezone.localdate()
+                ).select_related("offered_course", "room")
+                if faculty_profile
+                else []
+            ),
         }
         return render(request, self.template_name, ctx)

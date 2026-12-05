@@ -21,5 +21,14 @@ CSRF_TRUSTED_ORIGINS = os.environ.get(
     "CSRF_TRUSTED_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000"
 ).split(",")
 
+# A local checkout should not require Redis for development or tests.
+# Production keeps the shared Redis cache configured in base.py.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "edusync-dev",
+    }
+}
+
 # Verbose errors are fine locally; email backend just prints to console.
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"

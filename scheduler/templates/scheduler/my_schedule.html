@@ -3,15 +3,64 @@
 {% block content %}
 <h2>My Schedule</h2>
 
+{% if routine_entries %}
+<div class="panel" style="padding:0; margin-top:1rem;">
+  <h3 style="padding:20px 20px 0;">Routine schedule</h3>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Course</th><th>Term</th><th>Section</th><th>Weekdays</th><th>Date</th><th>Time</th><th>Room</th></tr></thead>
+      <tbody>
+        {% for item in routine_entries %}
+        <tr>
+          <td>{{ item.course.course_id }} — {{ item.course.course_name }}</td>
+          <td>{{ item.offered_course.term }}</td>
+          <td>{{ item.section_no }}</td>
+          <td>{{ item.weekdays }}</td>
+          <td>{{ item.date }}</td>
+          <td>{{ item.time|time:"H:i" }}–{{ item.end_time|time:"H:i" }}</td>
+          <td>{{ item.room.room_no }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if class_sessions %}
+<div class="panel" style="padding:0; margin-top:1rem;">
+  <h3 style="padding:20px 20px 0;">Upcoming class sessions</h3>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Date</th><th>Course</th><th>Term</th><th>Section</th><th>Time</th><th>Room</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for item in class_sessions %}
+        <tr>
+          <td>{{ item.date }} ({{ item.weekday }})</td>
+          <td>{{ item.offered_course.course.course_id }}</td>
+          <td>{{ item.offered_course.term }}</td>
+          <td>{{ item.section_no }}</td>
+          <td>{{ item.start_time|time:"H:i" }}–{{ item.end_time|time:"H:i" }}</td>
+          <td>{{ item.room.room_no }}</td>
+          <td>{{ item.status }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
 {% if entries %}
 <div class="panel" style="padding:0; margin-top:1rem;">
+  <h3 style="padding:20px 20px 0;">Published exam schedule</h3>
   <div class="table-wrap">
     <table class="data-table">
       <thead><tr><th>Course</th><th>Room</th><th>Date</th><th>Time</th></tr></thead>
       <tbody>
         {% for e in entries %}
         <tr>
-          <td>{{ e.course.code }} — {{ e.course.title }}</td>
+          <td>{{ e.course_code }} — {{ e.course_title }}</td>
           <td>{{ e.room }}</td>
           <td>{{ e.time_slot.date }}</td>
           <td>{{ e.time_slot.start_time }}–{{ e.time_slot.end_time }}</td>
@@ -21,7 +70,25 @@
     </table>
   </div>
 </div>
-{% else %}
-<div class="panel"><div class="empty-state">No published exam schedule yet for your courses.</div></div>
+{% endif %}
+
+{% if exam_rows %}
+<div class="panel" style="padding:0; margin-top:1rem;">
+  <h3 style="padding:20px 20px 0;">Exam room bookings</h3>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Course</th><th>Type</th><th>When</th><th>Room(s)</th></tr></thead>
+      <tbody>
+        {% for e in exam_rows %}
+        <tr><td>{{ e.course }}</td><td>{{ e.exam_type }}</td><td>{{ e.when }}</td><td>{{ e.rooms }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if not entries and not routine_entries and not class_sessions and not exam_rows %}
+<div class="panel"><div class="empty-state">No schedule records are available for your courses yet.</div></div>
 {% endif %}
 {% endblock %}

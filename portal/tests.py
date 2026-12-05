@@ -4,6 +4,18 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
 from accounts.models import AuditLog, Department
+from courses.models import Course, CourseCatalogEntry, CourseDepartment, CourseSchool
+from university_data.models import (
+    FacultyCourseAssignment,
+    UniversityDepartment,
+    UniversityFaculty,
+    UniversityOffering,
+    UniversityProgram,
+    UniversityRoom,
+    UniversityScheduleTiming,
+    UniversitySection,
+    UniversityStudent,
+)
 from portal.models import AppSecret
 from portal.secrets import SecretsEncryptionNotConfiguredError, get_secret, set_secret
 
@@ -54,6 +66,23 @@ class RoleDashboardAccessTests(TestCase):
         resp = self.client.get(self.DASHBOARD_URL["admin"])
         self.assertEqual(resp.status_code, 403)
 
+    def test_faculty_dashboard_shows_full_name_and_owned_courses(self):
+        faculty = self.users["faculty"]
+        faculty.first_name = "Nabila"
+        faculty.last_name = "Rahman"
+        faculty.save(update_fields=["first_name", "last_name"])
+        Course.objects.create(
+            department=faculty.department,
+            owner=faculty,
+            title="Algorithms",
+            code="CSE327",
+        )
+        self.client.force_login(faculty)
+        response = self.client.get("/faculty/")
+        self.assertContains(response, "Nabila Rahman")
+        self.assertContains(response, "CSE327")
+        self.assertNotContains(response, "/agent/queue/")
+
     def test_settings_renders_for_every_role(self):
         for role in self.DASHBOARD_URL:
             with self.subTest(role=role):
@@ -97,6 +126,151 @@ class RoleDashboardAccessTests(TestCase):
         # redirects by role and ignores "next", so there's nothing to carry.
         resp = self.client.get("/")
         self.assertRedirects(resp, "/accounts/login/")
+
+
+class ImportedFacultyDashboardTests(TestCase):
+    def setUp(self):
+        self.department = Department.objects.create(code="CSE", name="Computer Science")
+        self.faculty = User.objects.create_user(
+            username="faculty_imported",
+            password="pw",
+            role="faculty",
+            department=self.department,
+        )
+        self.school = CourseSchool.objects.create(title="Test School")
+        self.catalog_department = CourseDepartment.objects.create(
+            school=self.school, code="CSE"
+        )
+        self.dataset_department = UniversityDepartment.objects.create(
+            code="CSE", name="Computer Science", school=self.school
+        )
+        self.catalog_course = CourseCatalogEntry.objects.create(
+            department=self.catalog_department,
+            course_id="CSE303",
+            cooffered_with="",
+            credit_hour=3,
+            course_name="Database Management",
+            prerequisite_course="",
+            credit=3,
+        )
+        self.profile = UniversityFaculty.objects.create(
+            faculty_id="54348",
+            user=self.faculty,
+            school=self.school,
+            name="Faculty Member",
+            designation="Lecturer",
+            room_no="OFC-1",
+            email="faculty@example.test",
+            department=self.dataset_department,
+            origin="test",
+        )
+        FacultyCourseAssignment.objects.create(
+            faculty=self.profile, course=self.catalog_course, position=1
+        )
+        self.offering = UniversityOffering.objects.create(
+            offered_course_id="2026-3-CSE303",
+            course=self.catalog_course,
+            year=2026,
+            semester_no=3,
+            semester_name="Autumn",
+            term="Autumn 2026",
+            section_count=1,
+            total_enrolled=1,
+        )
+        self.room = UniversityRoom.objects.create(
+            room_no="BC6013",
+            building_no="BC",
+            floor_no=6,
+            room_type="Classroom",
+            capacity=45,
+            origin="test",
+        )
+        self.section = UniversitySection.objects.create(
+            offered_course=self.offering,
+            section_no=1,
+            course_name=self.catalog_course.course_name,
+            course=self.catalog_course,
+            faculty=self.profile,
+            room=self.room,
+            course_type="Theory",
+            credit=3,
+            student_count=1,
+            section_capacity=45,
+            seats_available=44,
+        )
+        UniversityScheduleTiming.objects.create(
+            offered_course=self.offering,
+            section_no=1,
+            date="2026-12-01",
+            time="09:00",
+            day="Tuesday",
+            course=self.catalog_course,
+            faculty=self.profile,
+            total_student=1,
+            room=self.room,
+            end_time="10:30",
+            slot="S1",
+            weekdays="Tue",
+        )
+        self.student = User.objects.create_user(
+            username="student_imported", password="pw", role="student"
+        )
+        program = UniversityProgram.objects.create(
+            program_code="BSCS",
+            name="Computer Science",
+            department=self.dataset_department,
+            school=self.school,
+            cohorts=1,
+            student_count=1,
+            plan_semesters=8,
+            plan_credits=120,
+        )
+        self.student_profile = UniversityStudent.objects.create(
+            student_id="1001",
+            user=self.student,
+            name="Student One",
+            department=self.dataset_department,
+            school=self.school,
+            completed_credit=0,
+            joining_date="2026-01-01",
+            advisor_faculty=self.profile,
+            semester_count=1,
+            year=1,
+            program=program,
+            current_term="Autumn 2026",
+            current_credit=3,
+            admission_term="Spring 2026",
+        )
+        self.section.assigned_students.add(
+            self.student_profile, through_defaults={"position": 1}
+        )
+
+    def test_dashboard_and_courses_page_show_imported_courses_and_sections(self):
+        self.client.force_login(self.faculty)
+        dashboard = self.client.get("/faculty/")
+        self.assertContains(dashboard, "CSE303")
+        self.assertContains(dashboard, "Autumn 2026")
+        self.assertContains(dashboard, "1")
+
+        courses = self.client.get("/faculty/courses/")
+        self.assertContains(courses, "CSE303")
+        self.assertContains(courses, "View roster")
+
+    def test_faculty_can_view_roster_and_imported_routine_schedule(self):
+        self.client.force_login(self.faculty)
+        roster = self.client.get(f"/faculty/courses/sections/{self.section.pk}/")
+        self.assertContains(roster, "Student One")
+        self.assertContains(roster, "1001")
+
+        schedule = self.client.get("/schedule/")
+        self.assertContains(schedule, "CSE303")
+        self.assertContains(schedule, "Tue")
+
+    def test_another_faculty_cannot_open_this_section_roster(self):
+        other = User.objects.create_user(username="other_fac", password="pw", role="faculty")
+        self.client.force_login(other)
+        response = self.client.get(f"/faculty/courses/sections/{self.section.pk}/")
+        self.assertEqual(response.status_code, 404)
 
 
 @override_settings(SECRETS_ENCRYPTION_KEY=TEST_KEY)

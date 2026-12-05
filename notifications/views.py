@@ -12,7 +12,7 @@ from __future__ import annotations
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import ListView
 
-from portal.views import NAV_BY_ROLE
+from portal.views import NAV_BY_ROLE, faculty_nav_for
 
 from .models import Notification
 
@@ -37,9 +37,14 @@ class NotificationListView(LoginRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
+        nav_items = (
+            faculty_nav_for(self.request.user)
+            if self.request.user.role == "faculty"
+            else NAV_BY_ROLE.get(self.request.user.role, [])
+        )
         ctx.update(
             page_title="Notifications",
             active_nav="notifications",
-            nav_items=NAV_BY_ROLE.get(self.request.user.role, []),
+            nav_items=nav_items,
         )
         return ctx

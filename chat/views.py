@@ -30,10 +30,13 @@ from collections.abc import Iterator
 from datetime import timedelta
 
 from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import transaction
 from django.db.models import Count
 from django.db.models.functions import TruncDate
 from django.http import StreamingHttpResponse
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import DetailView, TemplateView
@@ -41,11 +44,12 @@ from django.views.generic import DetailView, TemplateView
 from accounts.mixins import RoleRequiredMixin
 from accounts.models import AuditLog
 from courses.models import Course
-from portal.views import FACULTY_NAV, STUDENT_NAV
+from portal.views import STUDENT_NAV, faculty_nav_for
 
 from .forms import SolutionFormatForm
+from .forms import FacultyMessageComposeForm, FacultyMessageReplyForm
 from .intents import classify_intent
-from .models import Conversation, Message
+from .models import Conversation, FacultyMessageEntry, FacultyMessageThread, Message
 from .services import generate_reply
 from .throttling import RateLimitMixin
 
@@ -232,6 +236,184 @@ class StreamReplyView(RateLimitMixin, RoleRequiredMixin, View):
         return response
 
 
+class StudentMessageInboxView(RoleRequiredMixin, TemplateView):
+    allowed_role = "student"
+    template_name = "chat/direct_message_list.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(
+            page_title="Messages to Faculty",
+            active_nav="messages",
+            nav_items=STUDENT_NAV,
+            threads=FacultyMessageThread.objects.filter(student=self.request.user).select_related(
+                "faculty"
+            ),
+            compose_form=FacultyMessageComposeForm(),
+            is_faculty_inbox=False,
+        )
+        return ctx
+
+
+class FacultyMessageInboxView(RoleRequiredMixin, TemplateView):
+    allowed_role = "faculty"
+    template_name = "chat/direct_message_list.html"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        from portal.views import faculty_nav_for
+
+        ctx.update(
+            page_title="Student Messages",
+            active_nav="messages",
+            nav_items=faculty_nav_for(self.request.user),
+            threads=FacultyMessageThread.objects.filter(faculty=self.request.user).select_related(
+                "student"
+            ),
+            is_faculty_inbox=True,
+        )
+        return ctx
+
+
+class StudentMessageCreateView(RoleRequiredMixin, View):
+    allowed_role = "student"
+    template_name = "chat/direct_message_compose.html"
+
+    def get(self, request):
+        from portal.views import STUDENT_NAV
+
+        return render(
+            request,
+            self.template_name,
+            {
+                "page_title": "Contact Faculty",
+                "active_nav": "messages",
+                "nav_items": STUDENT_NAV,
+                "form": FacultyMessageComposeForm(),
+            },
+        )
+
+    def post(self, request):
+        form = FacultyMessageComposeForm(request.POST)
+        if not form.is_valid():
+            from portal.views import STUDENT_NAV
+
+            return render(
+                request,
+                self.template_name,
+                {
+                    "page_title": "Contact Faculty",
+                    "active_nav": "messages",
+                    "nav_items": STUDENT_NAV,
+                    "form": form,
+                },
+            )
+        with transaction.atomic():
+            thread = FacultyMessageThread.objects.create(
+                student=request.user,
+                faculty=form.cleaned_data["faculty"],
+                subject=form.cleaned_data["subject"],
+            )
+            FacultyMessageEntry.objects.create(
+                thread=thread, sender=request.user, content=form.cleaned_data["content"]
+            )
+            from notifications.models import Notification
+
+            Notification.objects.create(
+                recipient=thread.faculty,
+                category=Notification.Category.STUDENT_MESSAGE,
+                message=f"New student message from {request.user.get_full_name() or request.user.username}: "
+                f"{thread.subject}",
+                link=reverse("direct_messages:faculty_thread", args=[thread.pk]),
+            )
+        messages.success(request, "Your message was sent to the faculty member.")
+        return redirect("direct_messages:student_thread", pk=thread.pk)
+
+
+class FacultyMessageThreadView(LoginRequiredMixin, DetailView):
+    model = FacultyMessageThread
+    template_name = "chat/direct_message_thread.html"
+    context_object_name = "thread"
+    login_url = "/accounts/login/"
+
+    def get_queryset(self):
+        if self.request.user.role == "student":
+            return FacultyMessageThread.objects.filter(student=self.request.user).select_related(
+                "student", "faculty"
+            )
+        if self.request.user.role == "faculty":
+            return FacultyMessageThread.objects.filter(faculty=self.request.user).select_related(
+                "student", "faculty"
+            )
+        return FacultyMessageThread.objects.none()
+
+    def get(self, request, *args, **kwargs):
+        response = super().get(request, *args, **kwargs)
+        self.object.messages.filter(read_at__isnull=True).exclude(sender=request.user).update(
+            read_at=timezone.now()
+        )
+        from notifications.models import Notification
+
+        link = request.path
+        Notification.objects.filter(recipient=request.user, link=link, read=False).update(read=True)
+        return response
+
+    def post(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        form = FacultyMessageReplyForm(request.POST)
+        if form.is_valid():
+            with transaction.atomic():
+                entry = form.save(commit=False)
+                entry.thread = self.object
+                entry.sender = request.user
+                entry.save()
+                self.object.save(update_fields=["updated_at"])
+                recipient = (
+                    self.object.faculty
+                    if request.user == self.object.student
+                    else self.object.student
+                )
+                category = (
+                    "student_message"
+                    if request.user == self.object.student
+                    else "faculty_reply"
+                )
+                link_name = (
+                    "direct_messages:faculty_thread"
+                    if recipient.role == "faculty"
+                    else "direct_messages:student_thread"
+                )
+                from notifications.models import Notification
+
+                Notification.objects.create(
+                    recipient=recipient,
+                    category=category,
+                    message=f"New message in “{self.object.subject}” from "
+                    f"{request.user.get_full_name() or request.user.username}.",
+                    link=reverse(link_name, args=[self.object.pk]),
+                )
+            messages.success(request, "Message sent.")
+            if request.user.role == "faculty":
+                return redirect("direct_messages:faculty_thread", pk=self.object.pk)
+            return redirect("direct_messages:student_thread", pk=self.object.pk)
+        return self.render_to_response(self.get_context_data(form=form))
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        from portal.views import STUDENT_NAV, faculty_nav_for
+
+        is_faculty = self.request.user.role == "faculty"
+        ctx.update(
+            page_title=self.object.subject,
+            active_nav="messages",
+            nav_items=faculty_nav_for(self.request.user) if is_faculty else STUDENT_NAV,
+            thread_messages=self.object.messages.select_related("sender"),
+            reply_form=kwargs.get("form") or FacultyMessageReplyForm(),
+            other_party=self.object.student if is_faculty else self.object.faculty,
+        )
+        return ctx
+
+
 # --- Week 6: Solution-Format upload (Faculty) -------------------------------
 
 
@@ -248,7 +430,7 @@ class FacultySolutionFormatListView(RoleRequiredMixin, TemplateView):
         ctx.update(
             page_title=f"Solution Formats — {course.code}",
             active_nav="solution_formats",
-            nav_items=FACULTY_NAV,
+            nav_items=faculty_nav_for(self.request.user),
             course=course,
             formats=course.solution_formats.select_related("uploaded_by"),
             form=SolutionFormatForm(),
@@ -364,7 +546,7 @@ class FacultyChatReviewView(RoleRequiredMixin, TemplateView):
         ctx.update(
             page_title="Chat Review & Insights",
             active_nav="insights",
-            nav_items=FACULTY_NAV,
+            nav_items=faculty_nav_for(self.request.user),
             courses=courses,
             escalated_conversations=escalated,
             intent_breakdown=intent_breakdown,
@@ -405,7 +587,7 @@ class FacultyConversationDetailView(RoleRequiredMixin, DetailView):
         ctx.update(
             page_title=f"Conversation — {student_label}",
             active_nav="insights",
-            nav_items=FACULTY_NAV,
+            nav_items=faculty_nav_for(self.request.user),
             chat_messages=self.object.messages.select_related("replies_to"),
         )
         return ctx

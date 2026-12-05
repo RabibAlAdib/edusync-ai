@@ -24,6 +24,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.urls import reverse
 from PIL import Image
 
 from accounts.models import AuditLog, Department
@@ -32,7 +33,13 @@ from ingestion.models import Chunk, DriveFolder, SourceFile
 from llm.services import EmbeddingResult
 
 from .intents import Intent, classify_intent
-from .models import Conversation, Message, SolutionFormat
+from .models import (
+    Conversation,
+    FacultyMessageEntry,
+    FacultyMessageThread,
+    Message,
+    SolutionFormat,
+)
 from .rag import MAX_RELEVANT_DISTANCE, RetrievedChunk, retrieve_relevant_chunks
 from .services import generate_reply, handle_rag, handle_structured_data
 from .views import SendMessageView
@@ -704,3 +711,69 @@ class FacultyChatReviewViewTests(ChatTestBase):
         rows = list(resp.context["activity_by_day"])
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["count"], 2)
+
+
+class FacultyDirectMessageTests(ChatTestBase):
+    def test_student_message_is_private_and_notifies_only_the_selected_faculty(self):
+        other_faculty = User.objects.create_user(
+            username="fac_other", password="pw", role="faculty", department=self.course.department
+        )
+        self.client.force_login(self.student)
+        response = self.client.post(
+            reverse("direct_messages:student_compose"),
+            {
+                "faculty": self.faculty.pk,
+                "subject": "Question about class",
+                "content": "Could you clarify the assignment?",
+            },
+        )
+        thread = FacultyMessageThread.objects.get()
+        self.assertRedirects(
+            response, reverse("direct_messages:student_thread", args=[thread.pk])
+        )
+        self.assertEqual(thread.faculty, self.faculty)
+        self.assertEqual(thread.messages.get().sender, self.student)
+
+        from notifications.models import Notification
+
+        notification = Notification.objects.get(recipient=self.faculty)
+        self.assertEqual(notification.category, Notification.Category.STUDENT_MESSAGE)
+        self.assertEqual(notification.link, reverse("direct_messages:faculty_thread", args=[thread.pk]))
+
+        self.client.force_login(other_faculty)
+        self.assertEqual(
+            self.client.get(reverse("direct_messages:faculty_thread", args=[thread.pk])).status_code,
+            404,
+        )
+        self.client.force_login(self.other_student)
+        self.assertEqual(
+            self.client.get(reverse("direct_messages:student_thread", args=[thread.pk])).status_code,
+            404,
+        )
+
+    def test_faculty_reply_is_visible_to_student_and_notifies_them(self):
+        thread = FacultyMessageThread.objects.create(
+            student=self.student,
+            faculty=self.faculty,
+            subject="Question about class",
+        )
+        FacultyMessageEntry.objects.create(
+            thread=thread, sender=self.student, content="Could you clarify the assignment?"
+        )
+        self.client.force_login(self.faculty)
+        response = self.client.post(
+            reverse("direct_messages:faculty_thread", args=[thread.pk]),
+            {"content": "Yes, use the examples from lecture two."},
+        )
+        self.assertRedirects(
+            response, reverse("direct_messages:faculty_thread", args=[thread.pk])
+        )
+        from notifications.models import Notification
+
+        notification = Notification.objects.get(recipient=self.student)
+        self.assertEqual(notification.category, Notification.Category.FACULTY_REPLY)
+        self.assertEqual(notification.link, reverse("direct_messages:student_thread", args=[thread.pk]))
+
+        self.client.force_login(self.student)
+        response = self.client.get(reverse("direct_messages:student_thread", args=[thread.pk]))
+        self.assertContains(response, "Yes, use the examples from lecture two.")

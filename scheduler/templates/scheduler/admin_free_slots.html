@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel">
+  <h2 style="margin-top:0;">Free rooms at a date and slot</h2>
+  <form method="get" class="filter-bar">
+    {{ form.date }} {{ form.slot }} {{ form.building }} {{ form.room_type }}
+    {{ form.min_capacity }}
+    <button type="submit" class="btn btn-teal">Show free rooms</button>
+  </form>
+  {% if form.errors %}<div style="color:#991b1b;">{{ form.errors }}</div>{% endif %}
+</div>
+
+{% if rooms is not None %}
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div style="padding:20px 20px 0;">
+    <h2 style="margin-top:0;">{{ rooms|length }} free room(s) on {{ searched.date }}, {{ searched.slot }}</h2>
+  </div>
+  {% if rooms %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Room</th><th>Building</th><th>Floor</th><th>Type</th><th>Seats</th></tr></thead>
+      <tbody>
+        {% for room in rooms %}
+        <tr><td>{{ room.room_no }}</td><td>{{ room.building_no }}</td><td>{{ room.floor_no }}</td><td>{{ room.room_type }}</td><td>{{ room.capacity }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">No room matches. Try another slot, a smaller seat count, or any building.</div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div style="padding:20px 20px 0;">
+    <h2 style="margin-top:0;">Free {{ matrix_type|lower }}s in a normal week</h2>
+    <p class="placeholder-note">Out of {{ matrix.total_rooms }} rooms. A low number means most rooms already have a class in that slot.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Days</th>{% for s in matrix.slots %}<th>{{ s }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for row in matrix.rows %}
+        <tr>
+          <td>{{ row.pattern }} <span style="color:var(--muted);">({{ row.label }})</span></td>
+          {% for c in row.cells %}<td>{{ c.free }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

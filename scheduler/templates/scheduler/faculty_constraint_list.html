@@ -15,7 +15,7 @@
       <tbody>
         {% for c in constraints %}
         <tr>
-          <td>{{ c.course.code }}</td>
+          <td>{{ c.course_code }}</td>
           <td>{{ c.exam_period }}</td>
           <td>{{ c.preferred_time_slot|default:"—" }}</td>
           <td>{{ c.min_capacity }}</td>

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel" style="max-width:720px;">
+  <form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+    {% for field in form %}
+    <div class="form-field">
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }}
+      {% if field.help_text %}<small style="color:var(--muted);">{{ field.help_text }}</small>{% endif %}
+      {% if field.errors %}<div class="form-errors">{{ field.errors }}</div>{% endif %}
+    </div>
+    {% endfor %}
+    <button type="submit" class="btn btn-teal">Submit request</button>
+    <a href="{% url 'scheduler:faculty_room_request_list' %}" class="btn btn-outline">Cancel</a>
+  </form>
+</div>
+{{ form.room_options|json_script:"room-options" }}
+<script>
+  (function () {
+    var requestType = document.getElementById("id_request_type");
+    var roomSelect = document.getElementById("id_room");
+    var roomTypes = JSON.parse(document.getElementById("room-options").textContent);
+    var allowed = {
+      makeup_class: ["standard_classroom", "lecture_hall"],
+      exam_class: ["standard_classroom", "lecture_hall", "exam_hall"],
+      lab_room: ["computer_lab", "specialized_lab"]
+    };
+
+    function filterRooms() {
+      var types = allowed[requestType.value] || [];
+      Array.prototype.forEach.call(roomSelect.options, function (option) {
+        var matches = !option.value || types.indexOf(roomTypes[option.value]) !== -1;
+        option.hidden = !matches;
+        option.disabled = !matches;
+      });
+      if (roomSelect.selectedOptions.length && roomSelect.selectedOptions[0].disabled) {
+        roomSelect.value = "";
+      }
+    }
+
+    requestType.addEventListener("change", filterRooms);
+    filterRooms();
+  }());
+</script>
+{% endblock %}

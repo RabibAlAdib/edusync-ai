@@ -5,10 +5,11 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
-from django.views.generic import CreateView, ListView, UpdateView
+from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from accounts.mixins import RoleRequiredMixin
-from portal.views import FACULTY_NAV, NAV_BY_ROLE, STUDENT_NAV
+from portal.views import NAV_BY_ROLE, STUDENT_NAV, faculty_nav_for
+from university_data.models import UniversityFaculty, UniversitySection
 
 from .forms import CourseForm
 from .models import Course, CourseCatalogEntry, CourseDepartment, CourseSchool, Enrollment
@@ -96,7 +97,49 @@ class FacultyCourseListView(RoleRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx.update(page_title="Courses", active_nav="courses", nav_items=FACULTY_NAV)
+        faculty_profile = UniversityFaculty.objects.filter(user=self.request.user).first()
+        ctx.update(
+            page_title="Courses",
+            active_nav="courses",
+            nav_items=faculty_nav_for(self.request.user),
+            faculty_profile=faculty_profile,
+            assigned_catalog_courses=(
+                faculty_profile.courses_assigned.select_related("department")
+                if faculty_profile
+                else CourseCatalogEntry.objects.none()
+            ),
+            assigned_sections=(
+                UniversitySection.objects.filter(faculty=faculty_profile)
+                .select_related("course", "offered_course", "room")
+                .prefetch_related("assigned_students")
+                if faculty_profile
+                else UniversitySection.objects.none()
+            ),
+        )
+        return ctx
+
+
+class FacultySectionDetailView(RoleRequiredMixin, DetailView):
+    allowed_role = "faculty"
+    template_name = "courses/faculty_section_detail.html"
+    context_object_name = "section"
+
+    def get_queryset(self):
+        return UniversitySection.objects.filter(faculty__user=self.request.user).select_related(
+            "course", "offered_course", "room"
+        )
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        section = self.object
+        students = section.assigned_students.select_related("user", "program").order_by("student_id")
+        ctx.update(
+            page_title=f"{section.course.course_id} — Section {section.section_no}",
+            active_nav="courses",
+            nav_items=faculty_nav_for(self.request.user),
+            section=section,
+            students=students,
+        )
         return ctx
 
 
@@ -124,7 +167,7 @@ class FacultyCourseCreateView(RoleRequiredMixin, CreateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx.update(page_title="Add Course", active_nav="courses", nav_items=FACULTY_NAV)
+        ctx.update(page_title="Add Course", active_nav="courses", nav_items=faculty_nav_for(self.request.user))
         return ctx
 
 
@@ -149,7 +192,7 @@ class FacultyCourseUpdateView(RoleRequiredMixin, UpdateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx.update(page_title="Edit Course", active_nav="courses", nav_items=FACULTY_NAV)
+        ctx.update(page_title="Edit Course", active_nav="courses", nav_items=faculty_nav_for(self.request.user))
         return ctx
 
 

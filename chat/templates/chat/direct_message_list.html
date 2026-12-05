@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-actions">
+  {% if not is_faculty_inbox %}
+  <a href="{% url 'direct_messages:student_compose' %}" class="btn btn-teal">New message</a>
+  {% endif %}
+</div>
+{% if threads %}
+<div class="panel" style="padding:0;">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Subject</th><th>{% if is_faculty_inbox %}Student{% else %}Faculty{% endif %}</th><th>Last updated</th><th></th></tr></thead>
+      <tbody>
+        {% for thread in threads %}
+        <tr>
+          <td>{{ thread.subject }}</td>
+          <td>
+            {% if is_faculty_inbox %}
+              {{ thread.student.get_full_name|default:thread.student.username }} ({{ thread.student.username }})
+            {% else %}
+              {{ thread.faculty.get_full_name|default:thread.faculty.username }}
+            {% endif %}
+          </td>
+          <td>{{ thread.updated_at|date:"M j, Y H:i" }}</td>
+          <td>
+            {% if is_faculty_inbox %}
+            <a href="{% url 'direct_messages:faculty_thread' thread.pk %}" class="btn btn-outline">Open</a>
+            {% else %}
+            <a href="{% url 'direct_messages:student_thread' thread.pk %}" class="btn btn-outline">Open</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+<div class="panel"><div class="empty-state">No messages yet.</div></div>
+{% endif %}
+{% endblock %}

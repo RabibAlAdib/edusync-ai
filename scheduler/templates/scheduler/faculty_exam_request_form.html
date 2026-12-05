@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="panel" style="max-width:640px;">
+  <h2 style="margin-top:0;">Request an exam room</h2>
+  {% if not has_profile %}
+  <p class="placeholder-note">Your account is not linked to a faculty record, so every offered course is listed.</p>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {% for field in form %}
+    <div class="form-field">
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field }}
+      {% if field.help_text %}<div style="color:var(--muted); font-size:0.8rem;">{{ field.help_text }}</div>{% endif %}
+      {% for error in field.errors %}<div style="color:#991b1b; font-size:0.85rem;">{{ error }}</div>{% endfor %}
+    </div>
+    {% endfor %}
+    {% for error in form.non_field_errors %}<div style="color:#991b1b;">{{ error }}</div>{% endfor %}
+    <button type="submit" class="btn btn-teal">Find a slot and room</button>
+    <a class="btn btn-outline" href="{% url 'scheduler:faculty_exam_requests' %}">Back</a>
+  </form>
+</div>
+{% endblock %}

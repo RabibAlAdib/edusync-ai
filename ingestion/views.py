@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from accounts.mixins import RoleRequiredMixin
 from courses.models import Course
-from portal.views import FACULTY_NAV
+from portal.views import faculty_nav_for
 
 from .models import DriveFolder
 from .services import sync_course_folder
@@ -41,7 +41,7 @@ class FacultySourcesView(RoleRequiredMixin, DetailView):
         ctx.update(
             page_title=f"Sources — {self.object.code}",
             active_nav="sources",
-            nav_items=FACULTY_NAV,
+            nav_items=faculty_nav_for(self.request.user),
             folder=folder,
             source_files=folder.source_files.all() if folder else [],
         )

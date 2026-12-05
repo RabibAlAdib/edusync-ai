@@ -4,6 +4,7 @@
 <div class="card-grid">
   {% if faculty_profile %}
   <div class="kpi-card"><div class="label">Assigned Courses</div><div class="value">{{ faculty_profile.courses_assigned.count }}</div></div>
+  <div class="kpi-card"><div class="label">Assigned Sections</div><div class="value">{{ assigned_sections|length }}</div></div>
   <div class="kpi-card"><div class="label">School</div><div class="value">{{ faculty_profile.school.title }}</div></div>
   <div class="kpi-card"><div class="label">Department</div><div class="value">{{ faculty_profile.department.code }}</div></div>
   {% else %}
@@ -11,12 +12,28 @@
   {% endif %}
 </div>
 
+{% if owned_courses %}
+<div class="panel">
+  <h2>Courses managed in EduSync</h2>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Code</th><th>Title</th><th>Enrolled</th></tr></thead>
+      <tbody>
+        {% for course in owned_courses %}
+        <tr><td>{{ course.code }}</td><td>{{ course.title }}</td><td>{{ course.enrollments.count }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
 <div class="panel">
   {% if faculty_profile %}
   <h2>{{ faculty_profile.name }}</h2>
   <p>{{ faculty_profile.designation }} · {{ faculty_profile.email }} · Office {{ faculty_profile.room_no }}</p>
   <h3>Assigned Courses</h3>
-  {% if faculty_profile.courses_assigned.all %}
+  {% if faculty_profile.courses_assigned.exists %}
   <div class="table-wrap">
     <table class="data-table">
       <thead><tr><th>Course</th><th>Title</th><th>Department</th><th>Credits</th></tr></thead>
@@ -30,6 +47,74 @@
   </div>
   {% else %}
   <p>No courses assigned.</p>
+  {% endif %}
+
+  <h3>Teaching sections &amp; enrollment</h3>
+  {% if assigned_sections %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Course</th><th>Term</th><th>Section</th><th>Type</th><th>Enrolled</th><th>Room</th><th></th></tr></thead>
+      <tbody>
+        {% for section in assigned_sections %}
+        <tr>
+          <td>{{ section.course.course_id }} — {{ section.course.course_name }}</td>
+          <td>{{ section.offered_course.term }}</td>
+          <td>{{ section.section_no }}</td>
+          <td>{{ section.course_type }}</td>
+          <td>{{ section.assigned_students.count }}</td>
+          <td>{{ section.room.room_no }}</td>
+          <td><a href="{% url 'courses:faculty_section_detail' section.pk %}" class="btn btn-outline">Roster</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No teaching sections or enrolled student records are linked to your faculty profile.</p>
+  {% endif %}
+
+  <h3>Class schedule</h3>
+  {% if faculty_schedule %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Course</th><th>Term</th><th>Section</th><th>Weekdays</th><th>Time</th><th>Room</th></tr></thead>
+      <tbody>
+        {% for item in faculty_schedule %}
+        <tr>
+          <td>{{ item.course.course_id }} — {{ item.course.course_name }}</td>
+          <td>{{ item.offered_course.term }}</td>
+          <td>{{ item.section_no }}</td>
+          <td>{{ item.weekdays }}</td>
+          <td>{{ item.time|time:"H:i" }}–{{ item.end_time|time:"H:i" }}</td>
+          <td>{{ item.room.room_no }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No routine schedule records are linked to your faculty profile.</p>
+  {% endif %}
+
+  {% if upcoming_sessions %}
+  <h3>Class sessions</h3>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Date</th><th>Course</th><th>Section</th><th>Time</th><th>Room</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for session in upcoming_sessions %}
+        <tr>
+          <td>{{ session.date }}</td>
+          <td>{{ session.offered_course.course.course_id }}</td>
+          <td>{{ session.section_no }}</td>
+          <td>{{ session.start_time|time:"H:i" }}–{{ session.end_time|time:"H:i" }}</td>
+          <td>{{ session.room.room_no }}</td>
+          <td>{{ session.status }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
   {% endif %}
   {% else %}
   <p>No imported faculty profile is linked to this account.</p>

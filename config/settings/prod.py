@@ -4,19 +4,39 @@ Production settings.
 Used by the production WSGI entrypoint and single-service deployments.
 """
 
+import json
+
 from .base import *  # noqa: F401,F403
 from .base import os
 
 DEBUG = False
 
-ALLOWED_HOSTS = [
-    h.strip()
-    for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",")
-    if h.strip()
-]
-vercel_host = os.environ.get("VERCEL_URL", "").strip().rstrip("/")
-if vercel_host and vercel_host not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append(vercel_host)
+
+def _host_list(value):
+    value = value.strip()
+    if value.startswith("["):
+        try:
+            hosts = json.loads(value)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("DJANGO_ALLOWED_HOSTS must be comma-separated hosts or a JSON list.") from exc
+        if not isinstance(hosts, list) or not all(isinstance(host, str) for host in hosts):
+            raise RuntimeError("DJANGO_ALLOWED_HOSTS JSON value must be a list of host strings.")
+    else:
+        hosts = value.split(",")
+    return [
+        host.strip().removeprefix("https://").removeprefix("http://").rstrip("/")
+        for host in hosts
+        if host.strip()
+    ]
+
+
+ALLOWED_HOSTS = _host_list(os.environ.get("DJANGO_ALLOWED_HOSTS", ""))
+vercel_hosts = {
+    os.environ.get(name, "").strip().removeprefix("https://").removeprefix("http://").rstrip("/")
+    for name in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL")
+}
+vercel_hosts.discard("")
+ALLOWED_HOSTS.extend(host for host in vercel_hosts if host not in ALLOWED_HOSTS)
 
 if not SECRET_KEY:
     raise RuntimeError(
@@ -29,7 +49,7 @@ CSRF_TRUSTED_ORIGINS = [
     for o in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",")
     if o.strip()
 ]
-if vercel_host:
+for vercel_host in vercel_hosts:
     vercel_origin = f"https://{vercel_host}"
     if vercel_origin not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(vercel_origin)

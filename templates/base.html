@@ -17,7 +17,7 @@
         <a href="{{ item.url }}" class="{% if item.key == active_nav %}active{% endif %}">{{ item.icon }}&nbsp; {{ item.label }}</a>
       {% endfor %}
     </nav>
-    <div class="role-tag">Signed in as {{ user.get_username }}<br>{{ user.get_role_display }}</div>
+    <div class="role-tag">Signed in as {{ user.get_full_name|default:user.get_username }}<br>{{ user.get_role_display }}</div>
   </aside>
   <div class="main">
     <header class="topbar">
@@ -44,8 +44,8 @@
           </div>
         </details>
         {% endif %}
-        <div class="avatar">{{ user.username|slice:":1"|upper }}</div>
-        <span>{{ user.get_username }}</span>
+        <div class="avatar">{{ user.first_name|default:user.username|slice:":1"|upper }}</div>
+        <span>{{ user.get_full_name|default:user.get_username }}</span>
         <a href="{% url 'accounts:logout' %}">Log out</a>
       </div>
     </header>

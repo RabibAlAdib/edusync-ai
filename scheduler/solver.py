@@ -67,11 +67,16 @@ from dataclasses import dataclass
 
 from django.db import transaction
 from django.utils import timezone
-from ortools.sat.python import cp_model
+
+# Imported lazily because the solver's native extension is not available on
+# every deployment host.  Keeping this import out of module scope lets the
+# Django app and the rest of the scheduler remain usable.
+cp_model = None
 
 from accounts.models import AuditLog
-from courses.models import Enrollment
+from courses.models import Course, CourseCatalogEntry, Enrollment
 from llm.services import LLMNotConfiguredError, generate_text
+from university_data.models import UniversityStudentEnrollment
 
 from .models import (
     BlackoutPeriod,
@@ -160,24 +165,40 @@ def _shared_student_pairs(constraints: list[ExamConstraint]) -> set[tuple[int, i
     share at least one enrolled student. Pulled from courses.Enrollment —
     never guessed.
     """
-    course_ids = [c.course_id for c in constraints]
-    rows = list(
-        Enrollment.objects.filter(course_id__in=course_ids).values_list("course_id", "student_id")
-    )
-    students_by_course: dict[int, set[int]] = {}
-    for course_id, student_id in rows:
-        students_by_course.setdefault(course_id, set()).add(student_id)
+    students_by_constraint: dict[int, set[int]] = {}
+    for constraint in constraints:
+        if constraint.course_id:
+            student_ids = Enrollment.objects.filter(course_id=constraint.course_id).values_list(
+                "student_id", flat=True
+            )
+        else:
+            student_ids = UniversityStudentEnrollment.objects.filter(
+                course_id=constraint.catalog_course_id
+            ).values_list("student__user_id", flat=True)
+        students_by_constraint[constraint.pk] = set(student_ids)
 
     pairs = set()
     for i, c1 in enumerate(constraints):
         for c2 in constraints[i + 1 :]:
-            if c1.course_id == c2.course_id:
+            if _course_key(c1) == _course_key(c2):
                 continue
-            s1 = students_by_course.get(c1.course_id, set())
-            s2 = students_by_course.get(c2.course_id, set())
+            s1 = students_by_constraint[c1.pk]
+            s2 = students_by_constraint[c2.pk]
             if s1 & s2:
                 pairs.add((c1.pk, c2.pk))
     return pairs
+
+
+def _course_key(constraint: ExamConstraint) -> tuple[str, int | str]:
+    if constraint.course_id:
+        return "course", constraint.course_id
+    return "catalog", constraint.catalog_course_id
+
+
+def _course_fields(course, field_name: str = "course") -> dict:
+    if isinstance(course, CourseCatalogEntry):
+        return {f"catalog_{field_name}": course}
+    return {field_name: course}
 
 
 def _explain_conflict(summary_text: str) -> str:
@@ -211,6 +232,29 @@ def run_solver(exam_period: str, *, triggered_by) -> SolverRun:
     run_id = uuid.uuid4().hex[:16]
     run = SolverRun.objects.create(run_id=run_id, exam_period=exam_period, triggered_by=triggered_by)
 
+    global cp_model
+    if cp_model is None:
+        try:
+            from ortools.sat.python import cp_model as ortools_cp_model
+
+            cp_model = ortools_cp_model
+        except (ImportError, OSError) as exc:
+            run.status = SolverRun.Status.FAILED
+            run.finished_at = timezone.now()
+            run.summary = (
+                "The scheduling engine is unavailable on this host: "
+                f"{type(exc).__name__}: {exc}"
+            )
+            run.save(update_fields=["status", "finished_at", "summary"])
+            AuditLog.objects.create(
+                actor=triggered_by,
+                action="scheduler.run_solver",
+                target_type="SolverRun",
+                target_id=str(run.pk),
+                detail={"exam_period": exam_period, "status": "failed", "reason": "solver_unavailable"},
+            )
+            return run
+
     constraints = list(
         ExamConstraint.objects.filter(
             status=ExamConstraint.Status.QUEUED_FOR_SOLVE, exam_period=exam_period
@@ -239,14 +283,14 @@ def run_solver(exam_period: str, *, triggered_by) -> SolverRun:
         if not rooms or not slots:
             unsolvable.append(c)
             reason = (
-                f"{c.course.code}: no active room meets the required capacity/type."
+                f"{c.course_code}: no active room meets the required capacity/type."
                 if not rooms
-                else f"{c.course.code}: no available slot matches the requested exam period/dates."
+                else f"{c.course_code}: no available slot matches the requested exam period/dates."
             )
             ConflictReport.objects.create(
                 run_id=run_id,
                 solver_run=run,
-                course_a=c.course,
+                **_course_fields(c.course_entry, "course_a"),
                 reason="Unsolvable before the solver ran",
                 suggested_fix_text=_explain_conflict(reason),
             )
@@ -283,10 +327,10 @@ def run_solver(exam_period: str, *, triggered_by) -> SolverRun:
                 ConflictReport.objects.create(
                     run_id=run_id,
                     solver_run=run,
-                    course_a=cand.constraint.course,
+                    **_course_fields(cand.constraint.course_entry, "course_a"),
                     reason="Unsolvable before the solver ran",
                     suggested_fix_text=_explain_conflict(
-                        f"{cand.constraint.course.code}: every matching room/slot is already locked "
+                        f"{cand.constraint.course_code}: every matching room/slot is already locked "
                         "by a published entry."
                     ),
                 )
@@ -352,7 +396,7 @@ def run_solver(exam_period: str, *, triggered_by) -> SolverRun:
         by_faculty_day: dict[tuple[int, object], list] = {}
         for cand in solvable:
             c_pk = cand.constraint.pk
-            faculty_id = cand.constraint.course.owner_id
+            faculty_id = cand.constraint.submitted_by_id
             for s_id in cand.slot_ids:
                 if (c_pk, s_id) not in slot_assigned:
                     continue
@@ -370,7 +414,7 @@ def run_solver(exam_period: str, *, triggered_by) -> SolverRun:
         clash_pairs = _shared_student_pairs([c.constraint for c in solvable])
         by_owner: dict[int, list] = {}
         for cand in solvable:
-            by_owner.setdefault(cand.constraint.course.owner_id, []).append(cand)
+            by_owner.setdefault(cand.constraint.submitted_by_id, []).append(cand)
         for vs in by_owner.values():
             for i, c1 in enumerate(vs):
                 for c2 in vs[i + 1 :]:
@@ -406,7 +450,7 @@ def run_solver(exam_period: str, *, triggered_by) -> SolverRun:
                         key = (c_pk, r_id, s_id)
                         if key in assign and solver.Value(assign[key]) == 1:
                             PublishedSchedule.objects.create(
-                                course=cand.constraint.course,
+                                **_course_fields(cand.constraint.course_entry),
                                 room_id=r_id,
                                 time_slot_id=s_id,
                                 source_constraint=cand.constraint,
@@ -422,14 +466,14 @@ def run_solver(exam_period: str, *, triggered_by) -> SolverRun:
                     c1 = next(cand.constraint for cand in solvable if cand.constraint.pk == pk1)
                     c2 = next(cand.constraint for cand in solvable if cand.constraint.pk == pk2)
                     reason = (
-                        f"{c1.course.code} and {c2.course.code} were both placed in the same time "
+                        f"{c1.course_code} and {c2.course_code} were both placed in the same time "
                         "slot — they share an instructor or at least one enrolled student."
                     )
                     ConflictReport.objects.create(
                         run_id=run_id,
                         solver_run=run,
-                        course_a=c1.course,
-                        course_b=c2.course,
+                        **_course_fields(c1.course_entry, "course_a"),
+                        **_course_fields(c2.course_entry, "course_b"),
                         reason="Same instructor/student at the same slot (H3)",
                         suggested_fix_text=_explain_conflict(reason),
                     )
@@ -443,10 +487,10 @@ def run_solver(exam_period: str, *, triggered_by) -> SolverRun:
                 ConflictReport.objects.create(
                     run_id=run_id,
                     solver_run=run,
-                    course_a=cand.constraint.course,
+                    **_course_fields(cand.constraint.course_entry, "course_a"),
                     reason="No feasible placement found in this run",
                     suggested_fix_text=_explain_conflict(
-                        f"{cand.constraint.course.code}: the solver could not fit this exam "
+                        f"{cand.constraint.course_code}: the solver could not fit this exam "
                         "anywhere without doubling up a room/slot (H1) — there are likely more "
                         "exams than available room-slot cells this period."
                     ),
@@ -489,7 +533,7 @@ def publish_exam_period(exam_period: str, *, published_by) -> int:
     were locked.
     """
     qs = PublishedSchedule.objects.filter(time_slot__exam_period=exam_period, is_locked=False)
-    entries = list(qs.select_related("course", "time_slot"))
+    entries = list(qs.select_related("course", "catalog_course", "source_constraint", "time_slot"))
     count = len(entries)
     now = timezone.now()
     qs.update(is_locked=True, published_by=published_by, published_at=now)
@@ -509,8 +553,9 @@ def publish_exam_period(exam_period: str, *, published_by) -> int:
     # PublishedSchedule row that then failed to persist.
     for entry in entries:
         transaction.on_commit(
-            lambda course=entry.course, time_slot=entry.time_slot: schedule_published.send(
-                sender=None, course=course, time_slot=time_slot
+            lambda course=entry.course_entry, constraint=entry.source_constraint, time_slot=entry.time_slot:
+            schedule_published.send(
+                sender=None, course=course, constraint=constraint, time_slot=time_slot
             )
         )
     return count

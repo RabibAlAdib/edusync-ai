@@ -9,6 +9,7 @@ from .models import (
     HistoricalDataset,
     PublishedSchedule,
     Room,
+    RoomRequest,
     SchedulingAgentAssignment,
     TimeSlot,
 )
@@ -46,7 +47,7 @@ class BlackoutPeriodAdmin(admin.ModelAdmin):
 
 @admin.register(ExamConstraint)
 class ExamConstraintAdmin(admin.ModelAdmin):
-    list_display = ("course", "submitted_by", "status", "exam_period", "created_at")
+    list_display = ("course_code", "submitted_by", "status", "exam_period", "created_at")
     list_filter = ("status", "exam_period")
 
 
@@ -58,8 +59,16 @@ class SchedulingAgentAssignmentAdmin(admin.ModelAdmin):
 
 @admin.register(PublishedSchedule)
 class PublishedScheduleAdmin(admin.ModelAdmin):
-    list_display = ("course", "room", "time_slot", "is_locked", "published_at")
+    list_display = ("course_code", "room", "time_slot", "is_locked", "published_at")
     list_filter = ("is_locked",)
+
+
+@admin.register(RoomRequest)
+class RoomRequestAdmin(admin.ModelAdmin):
+    list_display = ("faculty", "course_code", "request_type", "room", "requested_date", "status")
+    list_filter = ("request_type", "status", "requested_date")
+    search_fields = ("faculty__username",)
+    list_editable = ("status",)
 
 
 @admin.register(HistoricalDataset)
@@ -70,5 +79,5 @@ class HistoricalDatasetAdmin(admin.ModelAdmin):
 
 @admin.register(ConflictReport)
 class ConflictReportAdmin(admin.ModelAdmin):
-    list_display = ("run_id", "course_a", "course_b", "reason", "resolved")
+    list_display = ("run_id", "course_a_code", "course_b_code", "reason", "resolved")
     list_filter = ("resolved", "run_id")
