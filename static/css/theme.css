@@ -257,6 +257,58 @@ a:hover { text-decoration: underline; }
 
 .btn-primary:hover { background: #0ea699; }
 
+.login-hints { margin-top: 16px; }
+
+.login-hint-button {
+  color: var(--navy);
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: center;
+  list-style: none;
+}
+
+.login-hint-button::-webkit-details-marker { display: none; }
+
+.login-hint-button::before { content: "+ "; }
+
+.login-hints[open] .login-hint-button::before { content: "- "; }
+
+.login-hint-panel {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--zebra);
+  color: var(--ink);
+  font-size: 0.82rem;
+}
+
+.login-hint-panel p { margin: 0 0 8px; }
+
+.login-hint-panel ul { margin: 0; padding-left: 18px; }
+
+.login-hint-panel li + li { margin-top: 6px; }
+
+.login-hint-panel code { font-size: 0.85em; }
+
+.login-hint-note { margin-top: 8px !important; color: var(--muted); }
+
+.request-report summary { color: var(--navy); cursor: pointer; font-weight: 600; }
+
+.request-report-content {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--zebra);
+  color: var(--ink);
+}
+
+.request-report-content p { margin: 0 0 8px; }
+
+.request-report-content ol { margin: 8px 0; padding-left: 22px; }
+
+.request-report-content li + li { margin-top: 6px; }
+
 .form-errors {
   background: #fef2f2;
   border: 1px solid #fecaca;

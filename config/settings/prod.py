@@ -11,6 +11,13 @@ from .base import os
 
 DEBUG = False
 
+DEMO_LOGIN_PASSWORD = os.environ.get("DEMO_LOGIN_PASSWORD", "")
+SHOW_DEMO_LOGIN_PASSWORDS = (
+    os.environ.get("VERCEL_ENV") == "preview"
+    and os.environ.get("SHOW_DEMO_LOGIN_PASSWORDS", "").lower() == "true"
+    and bool(DEMO_LOGIN_PASSWORD)
+)
+
 
 def _host_list(value):
     value = value.strip()

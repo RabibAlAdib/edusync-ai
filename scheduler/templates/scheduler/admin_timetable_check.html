@@ -27,6 +27,31 @@
 </div>
 {% endfor %}
 
+{% if demo_conflict_reports %}
+<div class="panel" style="padding:0; margin-top:16px;">
+  <div style="padding:20px 20px 0;">
+    <h2 style="margin-top:0;">Demo conflict examples</h2>
+    <p class="placeholder-note">Illustrative seeded history, separate from the live timetable checks above.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead><tr><th>Courses</th><th>Example</th><th>Suggested fix</th><th>Snapshot</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for conflict in demo_conflict_reports %}
+        <tr>
+          <td>{{ conflict.catalog_course_a.course_id }}{% if conflict.catalog_course_b %} vs {{ conflict.catalog_course_b.course_id }}{% endif %}</td>
+          <td>{{ conflict.reason }}</td>
+          <td>{{ conflict.suggested_fix_text }}</td>
+          <td>{{ conflict.solver_run.exam_period }}</td>
+          <td>{% if conflict.resolved %}Resolved{% else %}Open{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
 <div class="panel" style="margin-top:16px;">
   <h2 style="margin-top:0;">Validator report for booked exams</h2>
   {% if validator_report %}

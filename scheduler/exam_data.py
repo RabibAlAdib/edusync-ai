@@ -162,9 +162,11 @@ def load_finder_input(
 
 
 def offerings_for_faculty(faculty) -> "models.QuerySet":  # noqa: F821
-    """Offerings where this UniversityFaculty teaches at least one section."""
+    """Offerings for assigned catalog courses or sections taught by this faculty."""
     return (
-        UniversityOffering.objects.filter(Q(sections__faculty=faculty))
+        UniversityOffering.objects.filter(
+            Q(sections__faculty=faculty) | Q(course__assigned_faculty=faculty)
+        )
         .distinct()
         .select_related("course")
         .order_by("offered_course_id")

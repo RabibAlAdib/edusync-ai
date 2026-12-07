@@ -65,6 +65,14 @@ python manage.py import_university_course_dataset
 python manage.py runserver
 ```
 
+For local testing, set `DEMO_LOGIN_PASSWORD` in your ignored `.env` file to
+the shared test-account password. The login page's **Login hints** disclosure
+always shows the test usernames, but shows the password only in development
+or when explicitly enabled for a Vercel Preview deployment with
+`SHOW_DEMO_LOGIN_PASSWORDS=true` and `DEMO_LOGIN_PASSWORD` set. Production
+deployments never render the demo password. These hints do not create accounts
+or change existing passwords.
+
 The course catalog import reads `Dataset/University_Dataset_FINAL - Course
 Info.csv` by default and can be safely rerun; pass `--file PATH` to import a
 different CSV with the same columns. After signing in, use **University

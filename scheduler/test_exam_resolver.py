@@ -22,6 +22,7 @@ from accounts.models import Department
 from courses.models import CourseCatalogEntry, CourseDepartment, CourseSchool
 from notifications.models import Notification
 from university_data.models import (
+    FacultyCourseAssignment,
     UniversityAcademicCalendarEvent,
     UniversityDepartment,
     UniversityFaculty,
@@ -694,7 +695,47 @@ class PageTests(UniversityFixture):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "CSE101")
+        self.assertContains(response, "Checker report")
+        self.assertContains(response, '<details class="request-report" open>', html=False)
         self.assertEqual(ExamRoomRequest.objects.count(), 1)
+
+    def test_faculty_request_page_shows_checker_report_and_candidate_rooms(self):
+        req = exam_requests.submit_request(
+            self.fac_user, self.o101, [], "midterm", *WINDOW
+        )
+        self.client.force_login(self.fac_user)
+
+        response = self.client.get(
+            reverse("scheduler:faculty_exam_requests"), {"report": req.pk}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Checker report")
+        self.assertContains(response, req.checker_note)
+        self.assertContains(response, req.suggestion[0]["rooms"][0]["room_no"])
+
+    def test_faculty_request_page_explains_when_no_slot_is_available(self):
+        friday = D(2026, 12, 11)
+        req = exam_requests.submit_request(
+            self.fac_user, self.o101, [], "midterm", friday, friday
+        )
+        self.client.force_login(self.fac_user)
+
+        response = self.client.get(
+            reverse("scheduler:faculty_exam_requests"), {"report": req.pk}
+        )
+
+        self.assertEqual(req.status, ExamRoomRequest.Status.NO_SLOT)
+        self.assertContains(response, "No candidate room and slot passed all checker rules")
+
+    def test_request_form_includes_offerings_for_all_assigned_courses(self):
+        FacultyCourseAssignment.objects.create(faculty=self.t1, course=self.c102, position=1)
+        self.client.force_login(self.fac_user)
+
+        response = self.client.get(reverse("scheduler:faculty_exam_request_create"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'value="{self.o102.offered_course_id}"')
 
     def test_form_rejects_a_bad_window_and_unknown_section(self):
         self.client.force_login(self.fac_user)

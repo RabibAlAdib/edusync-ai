@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from courses.models import CourseDepartment, CourseSchool
@@ -38,6 +38,34 @@ class RoleLoginTests(TestCase):
         resp = self.client.get(reverse("accounts:login"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "role-toggle")
+
+    def test_login_hint_shows_demo_usernames(self):
+        resp = self.client.get(reverse("accounts:login"))
+
+        self.assertContains(resp, "Login hints")
+        for username in ("rabib303", "54348", "2221005"):
+            self.assertContains(resp, username)
+
+    @override_settings(
+        DEBUG=True,
+        SHOW_DEMO_LOGIN_PASSWORDS=True,
+        DEMO_LOGIN_PASSWORD="test-demo-password",
+    )
+    def test_login_hint_shows_password_when_enabled_for_demo(self):
+        resp = self.client.get(reverse("accounts:login"))
+
+        self.assertContains(resp, "test-demo-password")
+
+    @override_settings(
+        DEBUG=False,
+        SHOW_DEMO_LOGIN_PASSWORDS=False,
+        DEMO_LOGIN_PASSWORD="test-demo-password",
+    )
+    def test_login_hint_does_not_show_password_in_production(self):
+        resp = self.client.get(reverse("accounts:login"))
+
+        self.assertContains(resp, "rabib303")
+        self.assertNotContains(resp, "test-demo-password")
 
     def test_each_role_redirects_to_its_own_dashboard(self):
         cases = [

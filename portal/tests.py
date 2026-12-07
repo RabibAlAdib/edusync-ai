@@ -4,7 +4,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 
 from accounts.models import AuditLog, Department
-from courses.models import Course, CourseCatalogEntry, CourseDepartment, CourseSchool
+from courses.models import Course, CourseCatalogEntry, CourseDepartment, CourseSchool, Enrollment
 from university_data.models import (
     FacultyCourseAssignment,
     UniversityDepartment,
@@ -271,6 +271,33 @@ class ImportedFacultyDashboardTests(TestCase):
         self.client.force_login(other)
         response = self.client.get(f"/faculty/courses/sections/{self.section.pk}/")
         self.assertEqual(response.status_code, 404)
+
+    def test_student_dashboard_marks_trial_profile_and_shows_student_workflows(self):
+        self.student_profile.name = "DEMO DATA: Student One"
+        self.student_profile.current_term = "DEMO DATA: Trial Term"
+        self.student_profile.save(update_fields=["name", "current_term"])
+        course = Course.objects.create(
+            department=self.department,
+            owner=self.faculty,
+            title="DEMO DATA: Trial Course",
+            code="TRIAL1001",
+            is_student_visible=True,
+        )
+        Enrollment.objects.create(student=self.student, course=course)
+
+        self.client.force_login(self.student)
+        response = self.client.get("/student/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "DEMO / TRIAL DATA")
+        self.assertContains(response, "DEMO DATA: Student One")
+        self.assertEqual(response.context["student_course_count"], 1)
+        self.assertContains(response, "/student/chat/")
+        self.assertContains(response, "/student/assignments/")
+        self.assertContains(response, "/schedule/")
+
+        courses_response = self.client.get("/student/courses/")
+        self.assertContains(courses_response, "TRIAL1001")
 
 
 @override_settings(SECRETS_ENCRYPTION_KEY=TEST_KEY)

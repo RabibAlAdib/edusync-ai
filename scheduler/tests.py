@@ -590,6 +590,70 @@ class AdminConflictSolverViewTests(SolverTestBase):
         self.assertTrue(report.resolved)
         self.assertEqual(report.resolution_action, "manual")
 
+    def test_admin_sees_solver_explanations_and_resolved_conflict_history(self):
+        run = SolverRun.objects.create(
+            run_id="DEMO-SNAPSHOT-TEST",
+            exam_period="DEMO-HISTORY-TEST",
+            triggered_by=self.admin,
+            status=SolverRun.Status.COMPLETED,
+            summary="DEMO SNAPSHOT: moving the exam removed the instructor clash.",
+        )
+        ConflictReport.objects.create(
+            run_id=run.run_id,
+            solver_run=run,
+            course_a=self.course_cse,
+            course_b=self.course_eee,
+            reason="Same instructor and time slot",
+            suggested_fix_text="DEMO DATA: move EEE201 to another slot.",
+            resolved=True,
+            resolution_action="manual",
+        )
+        self.client.login(username="admin1", password="pw")
+
+        response = self.client.get(reverse("scheduler:admin_conflict_solver"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Demo solver snapshots")
+        self.assertContains(response, run.summary)
+        self.assertContains(response, "Resolved conflict history")
+        self.assertContains(response, "DEMO DATA: move EEE201 to another slot.")
+
+    def test_admin_conflict_page_renders_catalog_course_conflicts(self):
+        school = CourseSchool.objects.create(title="Demo Catalog")
+        department = CourseDepartment.objects.create(school=school, code="DME")
+        first = CourseCatalogEntry.objects.create(
+            department=department,
+            course_id="DME101",
+            cooffered_with="",
+            credit_hour=3,
+            course_name="Demo Course One",
+            prerequisite_course="",
+            credit=3,
+        )
+        second = CourseCatalogEntry.objects.create(
+            department=department,
+            course_id="DME102",
+            cooffered_with="",
+            credit_hour=3,
+            course_name="Demo Course Two",
+            prerequisite_course="",
+            credit=3,
+        )
+        ConflictReport.objects.create(
+            run_id="DEMO-SNAPSHOT-OPEN-TEST",
+            catalog_course_a=first,
+            catalog_course_b=second,
+            reason="Same instructor and time slot",
+            suggested_fix_text="DEMO DATA: move one course to a different slot.",
+        )
+        self.client.login(username="admin1", password="pw")
+
+        response = self.client.get(reverse("scheduler:admin_conflict_solver"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "DME101")
+        self.assertContains(response, "DME102")
+
 
 class AdminPublishedScheduleViewTests(SolverTestBase):
     def test_non_admin_rejected(self):

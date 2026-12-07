@@ -320,11 +320,21 @@ class StudentDashboardView(RoleRequiredMixin, TemplateView):
             .prefetch_related("completed_courses")
             .first()
         )
+        student_user = self.request.user
         ctx.update(
             page_title="Student Dashboard",
             active_nav="dashboard",
             nav_items=STUDENT_NAV,
             student_profile=student_profile,
+            student_course_count=student_user.enrollments.count(),
+            student_conversation_count=student_user.conversations.count(),
+            student_pending_evaluation_count=student_user.evaluations.filter(
+                status="pending"
+            ).count(),
+            is_trial_profile=bool(
+                student_profile
+                and student_profile.current_term.startswith("DEMO DATA:")
+            ),
         )
         return ctx
 

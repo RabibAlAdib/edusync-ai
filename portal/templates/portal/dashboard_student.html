@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 
 {% block content %}
+{% if is_trial_profile %}
+<div class="panel" role="status">
+  <strong>DEMO / TRIAL DATA</strong>
+  <p>This account includes seeded examples for testing. Trial records are not official academic data.</p>
+</div>
+{% endif %}
+
 <div class="card-grid">
   {% if student_profile %}
   <div class="kpi-card"><div class="label">Completed Credits</div><div class="value">{{ student_profile.calculated_completed_credit }}</div></div>
@@ -8,8 +15,11 @@
   <div class="kpi-card"><div class="label">CGPA</div><div class="value">{{ student_profile.cgpa|default:"—" }}</div></div>
   <div class="kpi-card"><div class="label">Program</div><div class="value">{{ student_profile.program.program_code }}</div></div>
   {% else %}
-  <div class="kpi-card"><div class="label">Ask Chatbot</div><div class="value">&#128172;</div></div>
+  <div class="kpi-card"><div class="label">Student Record</div><div class="value">Not linked</div></div>
   {% endif %}
+  <div class="kpi-card"><div class="label">Enrolled Courses</div><div class="value">{{ student_course_count }}</div></div>
+  <div class="kpi-card"><div class="label">AI Conversations</div><div class="value">{{ student_conversation_count }}</div></div>
+  <div class="kpi-card"><div class="label">Assignments Awaiting Review</div><div class="value">{{ student_pending_evaluation_count }}</div></div>
 </div>
 
 {% if student_profile %}
@@ -40,7 +50,11 @@
 {% endif %}
 
 <div class="page-actions">
+  <a class="btn btn-teal" href="{% url 'chat:home' %}">AI Chat</a>
   <a class="btn btn-teal" href="{% url 'courses:student_my_courses' %}">My Courses</a>
+  <a class="btn btn-outline" href="{% url 'evaluation:student_assignments' %}">Assignments</a>
+  <a class="btn btn-outline" href="{% url 'scheduler:my_schedule' %}">My Schedule</a>
+  <a class="btn btn-outline" href="{% url 'direct_messages:student_inbox' %}">Faculty Messages</a>
   <a class="btn btn-outline" href="{% url 'courses:catalog' %}">Browse Course Catalog</a>
 </div>
 {% endblock %}

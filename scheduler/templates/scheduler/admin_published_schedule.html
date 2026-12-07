@@ -5,7 +5,7 @@
   {% for period, bucket in periods %}
   <div class="panel" style="padding:0; margin-bottom:16px;">
     <div style="padding:20px 20px 0; display:flex; justify-content:space-between; align-items:center;">
-      <h2 style="margin-top:0;">{{ period }}</h2>
+      <h2 style="margin-top:0;">{{ period }}{% if period|slice:":13" == "DEMO-HISTORY-" %} <span class="badge badge-pending">DEMO</span>{% endif %}</h2>
       {% if bucket.has_draft %}
       <form method="post" style="margin:0;">
         {% csrf_token %}

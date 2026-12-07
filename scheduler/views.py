@@ -593,11 +593,25 @@ class AdminConflictSolverView(RoleRequiredMixin, View):
             .annotate(count=models.Count("id"))
             .order_by("exam_period")
         )
-        runs = SolverRun.objects.select_related("triggered_by").all()[:10]
+        runs = (
+            SolverRun.objects.exclude(run_id__startswith="DEMO-SNAPSHOT-")
+            .select_related("triggered_by")
+            .all()[:10]
+        )
+        demo_runs = (
+            SolverRun.objects.filter(run_id__startswith="DEMO-SNAPSHOT-")
+            .select_related("triggered_by")
+            .order_by("-triggered_at")
+        )
         open_conflicts = (
             ConflictReport.objects.filter(resolved=False)
             .select_related("course_a", "course_b", "catalog_course_a", "catalog_course_b", "solver_run")
             .order_by("-created_at")
+        )
+        resolved_conflicts = (
+            ConflictReport.objects.filter(resolved=True)
+            .select_related("course_a", "course_b", "catalog_course_a", "catalog_course_b", "solver_run")
+            .order_by("-created_at")[:15]
         )
         choices = self._exam_period_choices()
         ctx = {
@@ -606,7 +620,9 @@ class AdminConflictSolverView(RoleRequiredMixin, View):
             "nav_items": ADMIN_NAV,
             "queued_counts": queued_counts,
             "runs": runs,
+            "demo_runs": demo_runs,
             "open_conflicts": open_conflicts,
+            "resolved_conflicts": resolved_conflicts,
             "run_solver_form": RunSolverForm(exam_period_choices=choices) if choices else None,
         }
         return render(request, self.template_name, ctx)

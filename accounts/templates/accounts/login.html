@@ -36,6 +36,23 @@
 
       <button type="submit" class="btn-primary">Log in</button>
     </form>
+
+    <details class="login-hints">
+      <summary class="login-hint-button">Login hints</summary>
+      <div class="login-hint-panel">
+        <p>Test account usernames:</p>
+        <ul>
+          {% for role, username in demo_accounts %}
+            <li><strong>{{ role }}:</strong> <code>{{ username }}</code>
+              {% if demo_password %}<span> - Password: <code>{{ demo_password }}</code></span>{% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+        {% if not demo_password %}
+          <p class="login-hint-note">Use the password assigned to your account.</p>
+        {% endif %}
+      </div>
+    </details>
   </div>
 </div>
 </body>

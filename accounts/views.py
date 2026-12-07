@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout as auth_logout
 from django.contrib.auth.views import LoginView
@@ -24,6 +25,19 @@ class RoleLoginView(LoginView):
 
     def get_success_url(self):
         return self.request.user.get_role_redirect_url()
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["demo_accounts"] = (
+            ("Admin", "rabib303"),
+            ("Faculty", "54348"),
+            ("Student", "2221005"),
+        )
+        can_show_password = getattr(settings, "SHOW_DEMO_LOGIN_PASSWORDS", False)
+        context["demo_password"] = (
+            getattr(settings, "DEMO_LOGIN_PASSWORD", "") if can_show_password else ""
+        )
+        return context
 
 
 def logout_view(request):

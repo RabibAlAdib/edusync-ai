@@ -8,6 +8,8 @@ from .base import *  # noqa: F401,F403
 from .base import os
 
 DEBUG = True
+DEMO_LOGIN_PASSWORD = os.environ.get("DEMO_LOGIN_PASSWORD", "")
+SHOW_DEMO_LOGIN_PASSWORDS = bool(DEMO_LOGIN_PASSWORD)
 
 # "testserver" is the hostname Django's test Client uses by default.
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0", "testserver"]

@@ -21,7 +21,7 @@
       </thead>
       <tbody>
         {% for r in exam_requests %}
-        <tr>
+        <tr id="request-{{ r.pk }}">
           <td>{{ r.course_id }} — {{ r.course_name }}<div style="color:var(--muted); font-size:0.8rem;">{{ r.get_exam_type_display }}</div></td>
           <td>{{ r.sections_label }}</td>
           <td>{{ r.student_count }}</td>
@@ -52,6 +52,40 @@
         {% elif r.status == "no_slot" %}
         <tr><td colspan="7" style="color:var(--muted);">{{ r.checker_note }}</td></tr>
         {% endif %}
+        <tr>
+          <td colspan="7">
+            <details class="request-report" {% if report_request_id == r.pk|stringformat:"s" %}open{% endif %}>
+              <summary>Checker report{% if r.requested_by.username|slice:":5" == "demo_" %} (DEMO){% endif %}</summary>
+              <div class="request-report-content">
+                <p><strong>Result:</strong> {{ r.checker_note|default:"No checker report is available." }}</p>
+                <p><strong>Checked:</strong> {{ r.window_start }} to {{ r.window_end }};
+                  {{ r.student_count }} student(s); sections {{ r.sections_label }}.</p>
+                {% if r.suggestion %}
+                  <p><strong>Candidate slots and room allocations:</strong></p>
+                  <ol>
+                    {% for option in r.suggestion %}
+                    <li>
+                      {{ option.date }} at {{ option.slot }} ({{ option.pattern }})
+                      {% if option.phase == "reserved" %} - reserved AR slot{% endif %}
+                      ; {{ option.student_count }} student(s);
+                      {% for room in option.rooms %}
+                        {{ room.room_no }} ({{ room.seats }}/{{ room.capacity }} seats){% if not forloop.last %}, {% endif %}
+                      {% endfor %}
+                    </li>
+                    {% endfor %}
+                  </ol>
+                {% else %}
+                  <p>No candidate room and slot passed all checker rules for this date window.</p>
+                {% endif %}
+                {% if r.status == "approved" %}
+                  <p><strong>Final validation:</strong> approved and booked by the scheduling agent.</p>
+                {% elif r.agent_note %}
+                  <p><strong>Scheduling agent note:</strong> {{ r.agent_note }}</p>
+                {% endif %}
+              </div>
+            </details>
+          </td>
+        </tr>
         {% endfor %}
       </tbody>
     </table>

@@ -15,6 +15,7 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 
@@ -25,7 +26,7 @@ from . import exam_requests
 from .conflict_checker import free_room_matrix, free_rooms_at, timetable_conflicts
 from .exam_forms import AgentReturnNoteForm, ExamRoomRequestForm, FreeRoomSearchForm
 from .exam_models import ExamBooking, ExamRoomRequest
-from .models import SchedulingAgentAssignment
+from .models import ConflictReport, SchedulingAgentAssignment
 from .timeslots import slot_label
 from .validator import validate_all_bookings
 
@@ -76,7 +77,7 @@ class FacultyExamRequestListView(RoleRequiredMixin, View):
 
         requests_ = (
             ExamRoomRequest.objects.filter(requested_by=request.user)
-            .select_related("offering__course")
+            .select_related("offering__course", "requested_by")
             .prefetch_related("bookings")
         )
         ctx = {
@@ -84,6 +85,7 @@ class FacultyExamRequestListView(RoleRequiredMixin, View):
             "active_nav": "exam_requests",
             "nav_items": faculty_nav_for(request.user),
             "exam_requests": requests_,
+            "report_request_id": request.GET.get("report", ""),
         }
         return render(request, self.template_name, ctx)
 
@@ -128,7 +130,9 @@ class FacultyExamRequestCreateView(RoleRequiredMixin, View):
             messages.warning(request, req.checker_note)
         else:
             messages.success(request, f"Checker found a free slot: {req.slot_text}. Waiting for the agent.")
-        return redirect("scheduler:faculty_exam_requests")
+        return redirect(
+            f"{reverse('scheduler:faculty_exam_requests')}?report={req.pk}#request-{req.pk}"
+        )
 
 
 class FacultyExamRequestActionView(RoleRequiredMixin, View):
@@ -251,6 +255,11 @@ class AdminTimetableCheckView(RoleRequiredMixin, View):
         conflicts = timetable_conflicts()
         report = validate_all_bookings()
         bookings = ExamBooking.objects.select_related("room", "request__offering__course")[:100]
+        demo_conflict_reports = (
+            ConflictReport.objects.filter(run_id__startswith="DEMO-SNAPSHOT-")
+            .select_related("catalog_course_a", "catalog_course_b", "solver_run")
+            .order_by("-created_at")
+        )
         ctx = {
             "page_title": "Timetable & Exam Check",
             "active_nav": "timetable_check",
@@ -260,5 +269,6 @@ class AdminTimetableCheckView(RoleRequiredMixin, View):
             "validator_report": report,
             "approved_count": ExamRoomRequest.objects.filter(status=ExamRoomRequest.Status.APPROVED).count(),
             "bookings": bookings,
+            "demo_conflict_reports": demo_conflict_reports,
         }
         return render(request, self.template_name, ctx)
